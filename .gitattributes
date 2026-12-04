@@ -1,0 +1,5 @@
+# GitHub's language bar: this is a Flask (Python) app.
+# Jinja templates and the bundled static/demo files are not counted.
+*.html linguist-detectable=false
+public/fridge/static/** linguist-vendored
+public/fridge/test/** linguist-vendored

@@ -5,7 +5,9 @@
 
 **HAL EVENT WEEK 銅賞（2026.03）**
 
-デモ：<https://fridge.masteren.online/>
+デモ：<https://fridge.masteren.cloud/>
+
+<img src="docs/images/demo.jpg" alt="写真から食材を認識し、在庫に登録してレシピを提案する画面" width="720">
 
 ## テーマ
 
@@ -122,3 +124,7 @@ User-Agent で判定する。スマホでは片手で操作しやすい専用レ
   大文字・小文字・数字・記号を必須にしている。
 - API キーとセッション用の秘密鍵は環境変数から読み込み、コードやリポジトリには含めない。
 - SQL の値はすべてプレースホルダ（`?`）で渡している。
+
+## ライセンス
+
+[MIT License](LICENSE) の対象はソースコードのみ。`public/fridge/static/` などの画像・デモ用データは対象外。

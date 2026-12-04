@@ -127,4 +127,4 @@ User-Agent で判定する。スマホでは片手で操作しやすい専用レ
 
 ## ライセンス
 
-[MIT License](LICENSE)
+[MIT License](LICENSE) の対象はソースコードのみ。`public/fridge/static/` などの画像・デモ用データは対象外。

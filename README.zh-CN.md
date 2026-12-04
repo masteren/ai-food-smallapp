@@ -27,6 +27,7 @@
 
 ```bash
 cd public/fridge
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 export OPENAI_API_KEY=sk-... FLASK_SECRET_KEY=任意随机字符串
 python -c "import db; db.init_db(); db.seed_data()"   # 仅第一次

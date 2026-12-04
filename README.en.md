@@ -27,6 +27,7 @@ Demo: <https://fridge.masteren.cloud/>
 
 ```bash
 cd public/fridge
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 export OPENAI_API_KEY=sk-... FLASK_SECRET_KEY=any-random-string
 python -c "import db; db.init_db(); db.seed_data()"   # first time only

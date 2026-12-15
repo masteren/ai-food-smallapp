@@ -13,7 +13,7 @@
 | | |
 | --- | --- |
 | 后端 | Python / Flask 3 / SQLite |
-| AI | OpenAI Responses API（`gpt-4.1-mini`，图片输入 + Structured Outputs） |
+| AI | OpenAI Responses API（`gpt-6-luna`，图片输入 + Structured Outputs） |
 | 前端 | Jinja2、CSS、JavaScript（电脑 / 手机专用页面） |
 | 基础设施 | Ubuntu / nginx / gunicorn（腾讯云） |
 

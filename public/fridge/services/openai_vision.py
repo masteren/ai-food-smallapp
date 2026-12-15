@@ -32,10 +32,16 @@ def _normalize_number(value: Any) -> Optional[float]:
         return None
 
 
+def _normalize_text(value: Any) -> str:
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
 def recognize_ingredients_from_bytes(
     image_bytes: bytes,
     mime_type: str,
-    model: str = "gpt-4.1-mini",
+    model: str = "gpt-6-luna",
     timeout_seconds: int = 30,
 ) -> List[Dict[str, Any]]:
     if not os.environ.get("OPENAI_API_KEY"):
@@ -48,6 +54,7 @@ def recognize_ingredients_from_bytes(
     try:
         response = client.responses.create(
             model=model,
+            reasoning={"effort": "none"},
             text={
                 "format": {
                     "type": "json_schema",
@@ -85,6 +92,10 @@ def recognize_ingredients_from_bytes(
                             "type": "input_text",
                             "text": (
                                 "画像内の食材を識別してください。"
+                                " 棚、ドアポケット、引き出しの中まで順に確認し、見えている食材・飲料・調味料をすべて列挙してください。"
+                                " パッケージや容器に入っているもの（卵のパック、缶、ペットボトル、瓶など）も含めてください。"
+                                " ラベルの文字が読める場合はそれに従って名前を付けてください。"
+                                " quantity と unit は推定でよいので、可能な限り数値と単位を入れてください。"
                                 " 必ず JSON の name は日本語名で返してください。"
                                 " 英語名は name_en に入れてください。"
                                 " 日本語名が不明な場合のみ name と name_en を同じ値にしてください。"
@@ -117,13 +128,13 @@ def recognize_ingredients_from_bytes(
     for item in items:
         if not isinstance(item, dict):
             continue
-        name = str(item.get("name", "")).strip()
+        name = _normalize_text(item.get("name"))
         if not name:
             continue
         quantity = _normalize_number(item.get("quantity"))
         confidence = _normalize_number(item.get("confidence"))
-        name_en = str(item.get("name_en", "")).strip()
-        unit = str(item.get("unit", "")).strip()
+        name_en = _normalize_text(item.get("name_en"))
+        unit = _normalize_text(item.get("unit"))
 
         entry: Dict[str, Any] = {"name": name, "name_ja": name}
         if name_en:

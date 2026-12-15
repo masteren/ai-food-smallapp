@@ -13,7 +13,7 @@
 | | |
 | --- | --- |
 | バックエンド | Python / Flask 3 / SQLite |
-| AI | OpenAI Responses API（`gpt-4.1-mini`、画像入力 + Structured Outputs） |
+| AI | OpenAI Responses API（`gpt-6-luna`、画像入力 + Structured Outputs） |
 | フロント | Jinja2、CSS、JavaScript（PC / スマホ専用画面） |
 | インフラ | Ubuntu / nginx / gunicorn（Tencent Cloud） |
 

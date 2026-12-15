@@ -13,7 +13,7 @@ Demo: <https://fridge.masteren.cloud/>
 | | |
 | --- | --- |
 | Backend | Python / Flask 3 / SQLite |
-| AI | OpenAI Responses API (`gpt-4.1-mini`, image input + Structured Outputs) |
+| AI | OpenAI Responses API (`gpt-6-luna`, image input + Structured Outputs) |
 | Frontend | Jinja2, CSS, JavaScript (separate desktop / mobile pages) |
 | Infrastructure | Ubuntu / nginx / gunicorn (Tencent Cloud) |
 

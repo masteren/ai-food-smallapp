@@ -1,62 +1,23 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mobile Recipes | AI Pantry OS</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=mobile_asset_v) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css', v=mobile_asset_v) }}">
-</head>
-<body class="page mobile-page">
-  <main class="mobile-shell">
-    <header class="mobile-topbar">
-      <div class="brand">
-        <img class="logo" src="{{ url_for('static', filename='big_logo.png') }}" alt="AI Pantry OS">
-        <div>
-          <h1>レシピ提案</h1>
-          <small>Mobile Recipes</small>
-        </div>
-      </div>
-      <div class="mobile-top-actions">
-        <a class="btn small" href="{{ url_for('mobile_search') }}">検索</a>
-        <form method="post" action="{{ url_for('mobile_logout') }}">
-          <button class="btn small" type="submit">ログアウト</button>
-        </form>
-      </div>
-    </header>
-    {% include "mobile/_nav.html" %}
+{% extends "mobile/base.html" %}
+{% block title %}レシピ{% endblock %}
 
+{% block content %}
     <section class="card mobile-card">
       <div class="card-h">
-        <h3>フィルター</h3>
-        <small>Quick / Goal</small>
+        <h3>絞り込み</h3>
       </div>
       <div class="card-b">
         <div class="mobile-chips">
-          {% if selected_view == 'all' %}
-            <a class="mobile-chip is-active" href="{{ url_for('mobile_recipes', filter=selected_filter or None, goal=selected_goal or None) }}">すべてのレシピ: ON</a>
-          {% else %}
-            <a class="mobile-chip" href="{{ url_for('mobile_recipes', filter=selected_filter or None, goal=selected_goal or None, view='all') }}">すべてのレシピ</a>
-          {% endif %}
-
-          {% if selected_filter == 'quick' %}
-            <a class="mobile-chip is-active" href="{% if selected_view %}{{ url_for('mobile_recipes', goal=selected_goal or None, view=selected_view) }}{% elif selected_goal %}{{ url_for('mobile_recipes', goal=selected_goal) }}{% else %}{{ url_for('mobile_recipes') }}{% endif %}">時短: ON</a>
-          {% else %}
-            <a class="mobile-chip" href="{% if selected_view and selected_goal %}{{ url_for('mobile_recipes', filter='quick', goal=selected_goal, view=selected_view) }}{% elif selected_view %}{{ url_for('mobile_recipes', filter='quick', view=selected_view) }}{% elif selected_goal %}{{ url_for('mobile_recipes', filter='quick', goal=selected_goal) }}{% else %}{{ url_for('mobile_recipes', filter='quick') }}{% endif %}">時短</a>
-          {% endif %}
-
-          {% if selected_goal == 'low_fat' %}
-            <a class="mobile-chip is-active" href="{% if selected_view and selected_filter %}{{ url_for('mobile_recipes', filter=selected_filter, view=selected_view) }}{% elif selected_view %}{{ url_for('mobile_recipes', view=selected_view) }}{% elif selected_filter %}{{ url_for('mobile_recipes', filter=selected_filter) }}{% else %}{{ url_for('mobile_recipes') }}{% endif %}">低脂質: ON</a>
-          {% else %}
-            <a class="mobile-chip" href="{% if selected_view and selected_filter %}{{ url_for('mobile_recipes', filter=selected_filter, goal='low_fat', view=selected_view) }}{% elif selected_view %}{{ url_for('mobile_recipes', goal='low_fat', view=selected_view) }}{% elif selected_filter %}{{ url_for('mobile_recipes', filter=selected_filter, goal='low_fat') }}{% else %}{{ url_for('mobile_recipes', goal='low_fat') }}{% endif %}">低脂質</a>
-          {% endif %}
+          <a class="mobile-chip{% if selected_view == 'all' %} is-active{% endif %}" href="{{ url_for('mobile_recipes', view=None if selected_view else 'all', filter=selected_filter or None, goal=selected_goal or None) }}">全件を表示</a>
+          <a class="mobile-chip{% if selected_filter == 'quick' %} is-active{% endif %}" href="{{ url_for('mobile_recipes', filter=None if selected_filter else 'quick', goal=selected_goal or None, view=selected_view or None) }}">15分以内</a>
+          <a class="mobile-chip{% if selected_goal == 'low_fat' %} is-active{% endif %}" href="{{ url_for('mobile_recipes', goal=None if selected_goal else 'low_fat', filter=selected_filter or None, view=selected_view or None) }}">脂質15g以下</a>
         </div>
       </div>
     </section>
 
     <section class="card mobile-card">
       <div class="card-h">
-        <h3>候補</h3>
+        <h3>在庫に合うレシピ</h3>
         <small>{{ recipes|length }} 件</small>
       </div>
       <div class="card-b">
@@ -65,7 +26,7 @@
             <li class="mobile-result mobile-result-stack">
               <div>
                 <div>{{ recipe.title }}</div>
-                <small>一致率 {{ recipe.match_rate }}% / {{ recipe.time }} / {{ recipe.lvl }}</small>
+                <small>主材料の在庫 {{ recipe.match_count }} / {{ recipe.match_count + recipe.missing_required }}・{{ recipe.time }}・{{ recipe.lvl }}</small>
               </div>
               <div class="mobile-inline">
                 <span class="mobile-score">{{ recipe.score }}</span>
@@ -73,11 +34,9 @@
               </div>
             </li>
           {% else %}
-            <li class="mobile-result muted">候補がありません。食材を増やして再試行してください。</li>
+            <li class="mobile-result muted">条件に合うレシピがありません。</li>
           {% endfor %}
         </ul>
       </div>
     </section>
-  </main>
-</body>
-</html>
+{% endblock %}

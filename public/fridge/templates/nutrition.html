@@ -2,7 +2,6 @@
 {% set title="栄養スコア | AI Pantry OS" %}
 {% set active="nutrition" %}
 {% set header_title="栄養スコア" %}
-{% set header_subtitle="S–D評価と1週間の傾向" %}
 
 {% block head %}
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -11,117 +10,69 @@
 {% block content %}
   <div class="pagehead">
     <div>
-      <h2>栄養評価</h2>
-      <p>食材・レシピ履歴から、簡易栄養バランスを可視化します。</p>
-    </div>
-    <div class="smallrow">
-      <span class="pill">Score: {{ score_data.grade }}</span>
-      <span class="pill">Week: {{ labels[0] }} ~ {{ labels[-1] }}</span>
+      <h2>今日の栄養スコア</h2>
+      <p>「調理を記録」したレシピの栄養値を合計しています。記録のある日は、ご飯1杯分（252 kcal）を加えます。</p>
     </div>
   </div>
 
-  <div class="grid cols-3">
-    <div class="card">
-      <div class="card-h">
-        <h3>総合スコア</h3>
-        <small>S–D</small>
-      </div>
-      <div class="card-b">
-        <div class="smallrow">
-          <div>
-            <div class="helper">本日の評価</div>
-            <div class="u-mt8"><strong style="font-size:30px;">{{ score_data.grade }}</strong> <span class="u-muted">（{{ score_data.score }}点）</span></div>
-          </div>
-          <div class="score {{ score_data.grade }}" style="width:56px;height:56px;border-radius:18px;font-size:20px;">{{ score_data.grade }}</div>
-        </div>
-        <div class="u-mt12 helper">
-          {% for reason in score_data.reasons %}
-            <div>{{ reason }}</div>
-          {% endfor %}
-        </div>
-        <div class="u-mt12">
-          <span class="tag"><b>kcal</b> {{ today_totals.kcal }}</span>
-          <span class="tag"><b>protein</b> {{ today_totals.protein }}g</span>
-        </div>
-      </div>
-    </div>
+  {% if is_sample %}
+    <p class="notice">サンプルの数値です。今週の調理記録がないとき、または URL に demo=1 を付けたときに表示します。</p>
+  {% endif %}
 
-    <div class="card">
+  <div class="grid cols-2">
+    <section class="card">
       <div class="card-h">
-        <h3>内訳（目安）</h3>
-        <small>macro</small>
+        <h3>今日の評価</h3>
       </div>
       <div class="card-b">
+        <p class="grade-line"><span class="score {{ score_data.grade }}">{{ score_data.grade }}</span> {{ score_data.score }} 点（100点満点）</p>
         <table class="table">
-          <thead><tr><th>項目</th><th class="right">状態</th></tr></thead>
+          <thead><tr><th>項目</th><th>今日</th><th>加点の基準</th></tr></thead>
           <tbody>
-            <tr><td>タンパク質</td><td class="right"><span class="tag"><b>{{ today_totals.protein }}</b> g</span></td></tr>
-            <tr><td>カロリー</td><td class="right"><span class="tag"><b>{{ today_totals.kcal }}</b> kcal</span></td></tr>
-            <tr><td>野菜スコア</td><td class="right"><span class="tag"><b>{{ today_totals.veg_score }}</b></span></td></tr>
+            <tr><td>カロリー</td><td>{{ today_totals.kcal }} kcal</td><td class="muted">1,600〜2,400 kcal</td></tr>
+            <tr><td>たんぱく質</td><td>{{ today_totals.protein }} g</td><td class="muted">40 g 以上（60 g 以上でさらに加点）</td></tr>
+            <tr><td>野菜スコア</td><td>{{ today_totals.veg_score }}</td><td class="muted">2 以上</td></tr>
           </tbody>
         </table>
+        <ul class="steps u-mt12">
+          {% for reason in score_data.reasons %}
+            <li>{{ reason }}</li>
+          {% endfor %}
+        </ul>
       </div>
-    </div>
+    </section>
 
-    <div class="card">
+    <section class="card">
       <div class="card-h">
-        <h3>改善提案</h3>
-        <small>next action</small>
+        <h3>今週の推移</h3>
+        <small>{{ labels[0] }} 〜 {{ labels[-1] }}</small>
       </div>
       <div class="card-b">
-        <div class="grid" style="gap:10px;">
-          {% for alert in alerts %}
-            <div class="kpi-card">
-              <div class="row">
-                <div>
-                  <div class="tag"><b>Tip</b> {{ alert }}</div>
-                  <div class="u-mt8 helper">不足しがちな栄養を意識して追加しましょう。</div>
-                </div>
-                <span class="dot green"></span>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
+        <canvas id="weekChart" height="180"></canvas>
       </div>
-    </div>
-  </div>
-
-  <div class="u-mt16 card">
-    <div class="card-h">
-      <h3>1週間トレンド</h3>
-      <small>protein / veg / carbs</small>
-    </div>
-    <div class="card-b">
-      <canvas id="weekChart" height="110"></canvas>
-      <div class="helper u-mt8">※ DBの履歴から算出。</div>
-    </div>
+    </section>
   </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-  const ctx = document.getElementById('weekChart');
-  const labels = {{ labels | tojson }};
-  const kcalSeries = {{ kcal_series | tojson }};
-  const proteinSeries = {{ protein_series | tojson }};
-  const isNutritionTheme = document.body.classList.contains('page-nutrition');
-  const kcalColor = isNutritionTheme ? 'rgba(255,191,94,.92)' : 'rgba(53,246,255,.8)';
-  const proteinColor = isNutritionTheme ? 'rgba(78,214,156,.95)' : 'rgba(48,255,168,.8)';
-  new Chart(ctx, {
+  const tickColor = 'rgba(255,255,255,.65)';
+  const gridColor = 'rgba(255,255,255,.06)';
+  new Chart(document.getElementById('weekChart'), {
     type: 'line',
     data: {
-      labels: labels,
+      labels: {{ labels | tojson }},
       datasets: [
-        { label:'kcal', data:kcalSeries, tension:.35, borderColor:kcalColor },
-        { label:'protein', data:proteinSeries, tension:.35, borderColor:proteinColor }
+        { label: 'カロリー (kcal)', data: {{ kcal_series | tojson }}, tension: .35, borderColor: 'rgba(255,191,94,.92)' },
+        { label: 'たんぱく質 (g)', data: {{ protein_series | tojson }}, tension: .35, borderColor: 'rgba(78,214,156,.95)' }
       ]
     },
     options: {
-      responsive:true,
-      plugins:{ legend:{ labels:{ color:'rgba(255,255,255,.75)' } } },
-      scales:{
-        x:{ ticks:{ color:'rgba(255,255,255,.65)' }, grid:{ color:'rgba(255,255,255,.06)' } },
-        y:{ ticks:{ color:'rgba(255,255,255,.65)' }, grid:{ color:'rgba(255,255,255,.06)' } },
+      responsive: true,
+      plugins: { legend: { labels: { color: 'rgba(255,255,255,.75)' } } },
+      scales: {
+        x: { ticks: { color: tickColor }, grid: { color: gridColor } },
+        y: { ticks: { color: tickColor }, grid: { color: gridColor } }
       }
     }
   });

@@ -1,75 +1,53 @@
 {% extends "base.html" %}
-{% set title="レシピ提案 | AI Pantry OS" %}
+{% set title="レシピ | AI Pantry OS" %}
 {% set active="recipes" %}
-{% set header_title="レシピ提案" %}
-{% set header_subtitle="所持食材から作れる料理を推薦" %}
+{% set header_title="レシピ" %}
 
 {% block content %}
   <div class="pagehead">
     <div>
-      <h2>作れるレシピ</h2>
-      <p>不足栄養（野菜/食物繊維など）を補う優先度で並び替え可能。</p>
+      <h2>在庫に合うレシピ</h2>
+      <p>在庫との一致（60点）と栄養（40点）の合計が高い順です。{% if selected_view != 'all' %}上位15件を表示しています。{% endif %}</p>
     </div>
-    <div class="smallrow">
-      {% if selected_view == 'all' %}
-        <a class="pill is-active" href="{{ url_for('recipes', filter=selected_filter or None, goal=selected_goal or None) }}">すべてのレシピ ✓</a>
-      {% else %}
-        <a class="pill" href="{{ url_for('recipes', filter=selected_filter or None, goal=selected_goal or None, view='all') }}">すべてのレシピ</a>
-      {% endif %}
-
-      {% if selected_filter == 'quick' %}
-        <a class="pill is-active" href="{% if selected_view %}{{ url_for('recipes', goal=selected_goal or None, view=selected_view) }}{% elif selected_goal %}{{ url_for('recipes', goal=selected_goal) }}{% else %}{{ url_for('recipes') }}{% endif %}">フィルター: 時短 ✓</a>
-      {% else %}
-        <a class="pill" href="{% if selected_view and selected_goal %}{{ url_for('recipes', filter='quick', goal=selected_goal, view=selected_view) }}{% elif selected_view %}{{ url_for('recipes', filter='quick', view=selected_view) }}{% elif selected_goal %}{{ url_for('recipes', filter='quick', goal=selected_goal) }}{% else %}{{ url_for('recipes', filter='quick') }}{% endif %}">フィルター: 時短</a>
-      {% endif %}
-
-      {% if selected_goal == 'low_fat' %}
-        <a class="pill is-active" href="{% if selected_view and selected_filter %}{{ url_for('recipes', filter=selected_filter, view=selected_view) }}{% elif selected_view %}{{ url_for('recipes', view=selected_view) }}{% elif selected_filter %}{{ url_for('recipes', filter=selected_filter) }}{% else %}{{ url_for('recipes') }}{% endif %}">目的: 低脂質 ✓</a>
-      {% else %}
-        <a class="pill" href="{% if selected_view and selected_filter %}{{ url_for('recipes', filter=selected_filter, goal='low_fat', view=selected_view) }}{% elif selected_view %}{{ url_for('recipes', goal='low_fat', view=selected_view) }}{% elif selected_filter %}{{ url_for('recipes', filter=selected_filter, goal='low_fat') }}{% else %}{{ url_for('recipes', goal='low_fat') }}{% endif %}">目的: 低脂質</a>
-      {% endif %}
-      <a class="btn" href="{{ url_for('pantry') }}">所持食材へ</a>
-    </div>
+    <nav class="filters" aria-label="絞り込み">
+      <span>絞り込み</span>
+      <a class="{% if selected_view == 'all' %}is-active{% endif %}" href="{{ url_for('recipes', view=None if selected_view else 'all', filter=selected_filter or None, goal=selected_goal or None) }}">全件を表示</a>
+      <a class="{% if selected_filter == 'quick' %}is-active{% endif %}" href="{{ url_for('recipes', filter=None if selected_filter else 'quick', goal=selected_goal or None, view=selected_view or None) }}">15分以内</a>
+      <a class="{% if selected_goal == 'low_fat' %}is-active{% endif %}" href="{{ url_for('recipes', goal=None if selected_goal else 'low_fat', filter=selected_filter or None, view=selected_view or None) }}">脂質15g以下</a>
+    </nav>
   </div>
 
-  <div class="grid cols-3">
-    {% for r in recipes or [
-      {'id':1,'name':'鶏むね肉の塩レモン','time':'15分','lvl':'★☆☆','score':'S','tags':['高タンパク','時短']},
-      {'id':2,'name':'卵と野菜のスープ','time':'10分','lvl':'★☆☆','score':'A','tags':['野菜補給','低脂質']},
-      {'id':3,'name':'ツナ豆腐ボウル','time':'7分','lvl':'★☆☆','score':'SS','tags':['洗い物少','時短']},
-      {'id':4,'name':'ブロッコリー胡麻和え','time':'8分','lvl':'★☆☆','score':'SSS','tags':['食物繊維','副菜']},
-      {'id':5,'name':'牛乳オートミール','time':'5分','lvl':'★☆☆','score':'B','tags':['朝食','糖質']},
-      {'id':6,'name':'卵チャーハン（控えめ油）','time':'12分','lvl':'★★☆','score':'C','tags':['満腹','調整可']}
-    ] %}
-      <a class="card" href="{{ url_for('recipe_detail', recipe_id=r.id) }}">
-        <div class="card-h">
-          <h3>{{ r.title if r.title is defined else r.name }}</h3>
-          <span class="score {{ r.score if r.score is defined else 'B' }}">{{ r.score if r.score is defined else 'B' }}</span>
-        </div>
-        <div class="card-b">
-          <div class="smallrow">
-            <span class="tag"><b>時間</b> {{ r.time if r.time is defined else '10分' }}</span>
-            <span class="tag"><b>Lv</b> {{ r.lvl if r.lvl is defined else '★☆☆' }}</span>
-          </div>
-          <div class="u-mt12" style="display:flex; gap:8px; flex-wrap:wrap;">
-            {% if r.tags is defined %}
-              {% for t in r.tags %}
-                <span class="pill">{{ t }}</span>
-              {% endfor %}
-            {% elif r.match_items is defined and r.match_items %}
-              {% for t in r.match_items %}
-                <span class="pill">{{ t.name }}</span>
-              {% endfor %}
-            {% else %}
-              <span class="pill">おすすめ</span>
-            {% endif %}
-          </div>
-          <div class="u-mt12 helper">クリックで手順・栄養・不足改善ポイントを表示。</div>
-          <div class="u-mt12">
-            <span class="btn small primary">詳細を見る</span>
-          </div>
-        </div>
-      </a>
-    {% endfor %}
-  </div>
+  <section class="card">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>評価</th>
+          <th>料理名</th>
+          <th>主材料の在庫</th>
+          <th>在庫にある主材料</th>
+          <th>時間の目安</th>
+          <th>難易度</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in recipes %}
+          <tr>
+            <td><span class="score {{ r.grade }}">{{ r.grade }}</span> <span class="muted">{{ r.total_score }}点</span></td>
+            <td><a href="{{ url_for('recipe_detail', recipe_id=r.id) }}">{{ r.title }}</a></td>
+            <td>{{ r.match_count }} / {{ r.match_count + r.missing_required }}</td>
+            <td class="muted">{% for item in r.match_items %}{{ item.name }}{% if not loop.last %}、{% endif %}{% else %}—{% endfor %}</td>
+            <td>{{ r.time }}</td>
+            <td>{{ r.lvl }}</td>
+          </tr>
+        {% else %}
+          <tr><td class="muted" colspan="6">条件に合うレシピがありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <p class="helper u-mt12">
+    主材料は、各レシピの材料の先頭2つです。評価は90点以上が SSS、以下10点きざみで SS・S・A・B、50点未満が C です。
+    時間と難易度は、手順と材料の数から計算した目安です。
+  </p>
 {% endblock %}

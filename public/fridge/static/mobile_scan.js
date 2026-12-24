@@ -9,33 +9,35 @@ const statusBadge = document.getElementById('mobileStatusBadge');
 const errorText = document.getElementById('mobileErrorText');
 const resultList = document.getElementById('mobileResultList');
 
+const SAMPLE_GROUP_LABELS = { fridge: '冷蔵庫', cart: '買い物', table: 'テーブル' };
+
+// Error codes returned by /api/recognize and /api/mobile/pantry/save.
+const ERROR_TEXT = {
+  missing_image: '画像を選んでください。',
+  empty_image: '画像を読み込めませんでした。別の画像を選んでください。',
+  demo_only: 'この公開デモでは、サンプル画像だけ認識できます。',
+  invalid_payload: '送信内容が正しくありません。',
+  unknown_error: 'サーバーでエラーが発生しました。',
+};
+
 let selectedFile = null;
 let latestItems = [];
 let selectedSampleUrl = '';
 
 function setStatus(message, badgeText) {
   statusText.textContent = message;
-  if (badgeText) {
-    statusBadge.textContent = badgeText;
-    statusBadge.classList.remove('is-hidden');
-  } else {
-    statusBadge.classList.add('is-hidden');
-  }
+  statusBadge.textContent = badgeText || '';
+  statusBadge.classList.toggle('is-hidden', !badgeText);
 }
 
 function setError(message) {
-  if (message) {
-    errorText.textContent = message;
-    errorText.classList.remove('is-hidden');
-  } else {
-    errorText.textContent = '';
-    errorText.classList.add('is-hidden');
-  }
+  errorText.textContent = message || '';
+  errorText.classList.toggle('is-hidden', !message);
 }
 
 function clearResults(message = 'まだ結果がありません。') {
   latestItems = [];
-  resultList.innerHTML = '';
+  resultList.textContent = '';
   const item = document.createElement('li');
   item.className = 'mobile-result muted';
   item.textContent = message;
@@ -44,36 +46,28 @@ function clearResults(message = 'まだ結果がありません。') {
 
 function renderResults(items) {
   latestItems = Array.isArray(items) ? items : [];
-  resultList.innerHTML = '';
-  if (!latestItems || latestItems.length === 0) {
-    clearResults('検出結果がありません。');
+  if (latestItems.length === 0) {
+    clearResults('食材が見つかりませんでした。');
     return;
   }
+  resultList.textContent = '';
   latestItems.forEach((item) => {
     const li = document.createElement('li');
     li.className = 'mobile-result';
 
     const nameWrap = document.createElement('div');
     const nameText = document.createElement('div');
-    nameText.textContent = item.name_ja || item.name || '不明';
-
-    const subText = document.createElement('small');
-    if (item.name_ja && item.name && item.name_ja !== item.name) {
-      subText.textContent = item.name;
-    }
-
+    nameText.textContent = item.name_ja || item.name || '名前なし';
     nameWrap.appendChild(nameText);
-    if (subText.textContent) {
+    if (item.name_ja && item.name && item.name_ja !== item.name) {
+      const subText = document.createElement('small');
+      subText.textContent = item.name;
       nameWrap.appendChild(subText);
     }
 
     const confidence = document.createElement('div');
     confidence.className = 'confidence';
-    if (typeof item.confidence === 'number') {
-      confidence.textContent = `${Math.round(item.confidence * 100)}%`;
-    } else {
-      confidence.textContent = '--';
-    }
+    confidence.textContent = typeof item.confidence === 'number' ? `${Math.round(item.confidence * 100)}%` : '—';
 
     li.appendChild(nameWrap);
     li.appendChild(confidence);
@@ -82,11 +76,11 @@ function renderResults(items) {
 }
 
 function setPreview(file) {
-  previewWrap.innerHTML = '';
+  previewWrap.textContent = '';
   if (!file) {
     const helper = document.createElement('span');
     helper.className = 'helper';
-    helper.textContent = '画像プレビューがここに表示されます。';
+    helper.textContent = '選んだ画像をここに表示します。';
     previewWrap.appendChild(helper);
     return;
   }
@@ -94,9 +88,11 @@ function setPreview(file) {
   const url = URL.createObjectURL(file);
   img.onload = () => URL.revokeObjectURL(url);
   img.src = url;
+  img.alt = '選んだ画像';
   previewWrap.appendChild(img);
 }
 
+// Phone photos are several MB; shrink the long side to 1600px before uploading.
 async function compressImage(file) {
   if (!file || !file.type.startsWith('image/')) {
     return file;
@@ -123,39 +119,34 @@ async function compressImage(file) {
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
   const ctx = canvas.getContext('2d');
-  if (!ctx) {
+  if (!ctx || !canvas.toBlob) {
     return file;
   }
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
 
-  const blob = await new Promise((resolve) => {
-    if (!canvas.toBlob) {
-      resolve(null);
-      return;
-    }
-    canvas.toBlob(
-      (result) => resolve(result),
-      'image/jpeg',
-      0.75,
-    );
-  });
-
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.75));
   if (!blob) {
     return file;
   }
   return new File([blob], file.name || 'upload.jpg', { type: blob.type || 'image/jpeg' });
 }
 
+function scanFailed(message) {
+  setError(message);
+  setStatus('認識できませんでした。');
+  clearResults();
+}
+
 async function handleScan() {
   setError('');
   const file = selectedFile || (imageInput.files && imageInput.files[0]);
   if (!file) {
-    setStatus('画像を選択してください。');
+    setStatus('画像を選んでください。');
     return;
   }
 
   scanButton.disabled = true;
-  setStatus('解析中...', null);
+  setStatus('認識しています…');
   try {
     const uploadFile = await compressImage(file);
     const formData = new FormData();
@@ -165,10 +156,17 @@ async function handleScan() {
       method: 'POST',
       body: formData,
     });
+    // An expired session answers with a redirect to the login page instead of JSON.
     if (response.redirected) {
-      setError('ログインが必要です。');
-      setStatus('ログインが必要です。', null);
-      clearResults('結果を取得できませんでした。');
+      scanFailed('ログインし直してください。');
+      return;
+    }
+    if (response.status === 413) {
+      scanFailed('画像が10MBを超えています。');
+      return;
+    }
+    if (response.status === 504) {
+      scanFailed('時間内に結果が返らなかったため、中止しました。');
       return;
     }
 
@@ -176,31 +174,18 @@ async function handleScan() {
     try {
       data = await response.json();
     } catch (error) {
-      setError('サーバー応答を解析できませんでした。');
-      setStatus('エラーが発生しました。', null);
-      clearResults('結果を取得できませんでした。');
-      return;
-    }
-    if (data.error === 'demo_only') {
-      setError('デモ版のため、サンプル画像のみ認識できます。サンプル画像からお試しください。');
-      setStatus('待機中', null);
-      clearResults('サンプル画像を選んでください。');
+      scanFailed('サーバーの応答を読み取れませんでした。');
       return;
     }
     if (!response.ok || !data.ok) {
-      const errorMessage = data.error || '認識に失敗しました。';
-      setError(errorMessage);
-      setStatus('エラーが発生しました。', null);
-      clearResults('結果を取得できませんでした。');
+      scanFailed(ERROR_TEXT[data.error] || '画像認識 API でエラーが発生しました。');
       return;
     }
-    const badge = data.mock ? 'Mock' : 'Live';
-    setStatus(`取得完了: ${data.items.length} 件`, badge);
+    // mock: the server has no OPENAI_API_KEY and answered with made-up items.
+    setStatus(`${data.items.length} 件の食材が見つかりました。`, data.mock ? 'ダミーの結果' : '');
     renderResults(data.items);
   } catch (error) {
-    setError('通信エラーが発生しました。');
-    setStatus('通信エラー', null);
-    clearResults('結果を取得できませんでした。');
+    scanFailed('通信できませんでした。');
   } finally {
     scanButton.disabled = false;
   }
@@ -209,13 +194,12 @@ async function handleScan() {
 async function handleSaveToPantry() {
   setError('');
   if (!latestItems.length) {
-    setError('先进行识别，再入库。');
-    setStatus('没有可入库的数据。', null);
+    setError('先に「認識する」を押してください。');
     return;
   }
 
   saveButton.disabled = true;
-  setStatus('入库中...', null);
+  setStatus('在庫に追加しています…');
   try {
     const response = await fetch('/api/mobile/pantry/save', {
       method: 'POST',
@@ -226,15 +210,14 @@ async function handleSaveToPantry() {
     });
     const data = await response.json();
     if (!response.ok || !data.ok) {
-      setError(data.error || '入库失败。');
-      setStatus('入库失败。', null);
+      setError(ERROR_TEXT[data.error] || '在庫に追加できませんでした。');
+      setStatus('在庫に追加できませんでした。');
       return;
     }
-    setStatus(`已入库 ${data.saved} 件`, 'Saved');
-    setError('');
+    setStatus(`${data.saved} 件を在庫に追加しました。`);
   } catch (error) {
-    setError('入库请求失败，请稍后重试。');
-    setStatus('入库失败。', null);
+    setError('通信できませんでした。時間をおいて、もう一度お試しください。');
+    setStatus('在庫に追加できませんでした。');
   } finally {
     saveButton.disabled = false;
   }
@@ -246,19 +229,19 @@ function flattenSampleImages(catalog) {
     return images;
   }
   catalog.forEach((group) => {
-    const key = group && group.key ? group.key : 'sample';
+    const groupLabel = SAMPLE_GROUP_LABELS[group && group.key] || 'サンプル';
     const list = Array.isArray(group && group.images) ? group.images : [];
     list.forEach((url, index) => {
       images.push({
         url,
-        label: `${key}-${index + 1}`,
+        label: `${groupLabel} ${index + 1}`,
       });
     });
   });
   return images;
 }
 
-async function fetchSampleAsFile(url, label) {
+async function fetchSampleAsFile(url) {
   const response = await fetch(url, { credentials: 'same-origin' });
   if (!response.ok) {
     throw new Error('sample_fetch_failed');
@@ -266,21 +249,20 @@ async function fetchSampleAsFile(url, label) {
   const blob = await response.blob();
   const mimeType = blob.type || 'image/jpeg';
   const ext = mimeType.includes('png') ? 'png' : 'jpg';
-  return new File([blob], `${label}.${ext}`, { type: mimeType });
+  return new File([blob], `sample.${ext}`, { type: mimeType });
 }
 
 function renderSampleList() {
   if (!sampleList) {
     return;
   }
-  const catalog = window.mobileDemoCatalog || [];
-  const images = flattenSampleImages(catalog);
-  sampleList.innerHTML = '';
+  const images = flattenSampleImages(window.mobileDemoCatalog || []);
+  sampleList.textContent = '';
 
   if (!images.length) {
     const empty = document.createElement('div');
     empty.className = 'helper';
-    empty.textContent = '暂无 sample 图片。';
+    empty.textContent = 'サンプル画像がありません。';
     sampleList.appendChild(empty);
     return;
   }
@@ -295,7 +277,7 @@ function renderSampleList() {
 
     const img = document.createElement('img');
     img.src = item.url;
-    img.alt = item.label;
+    img.alt = '';
     img.loading = 'lazy';
 
     const text = document.createElement('span');
@@ -306,17 +288,17 @@ function renderSampleList() {
     btn.addEventListener('click', async () => {
       try {
         setError('');
-        setStatus('加载 sample 中...', null);
-        const sampleFile = await fetchSampleAsFile(item.url, item.label);
+        setStatus('サンプル画像を読み込んでいます…');
+        const sampleFile = await fetchSampleAsFile(item.url);
         selectedSampleUrl = item.url;
         selectedFile = sampleFile;
         setPreview(selectedFile);
         clearResults();
-        setStatus(`已选择 sample: ${item.label}`, 'Sample');
+        setStatus(`${item.label} を選びました。「認識する」を押してください。`, 'サンプル');
         renderSampleList();
       } catch (error) {
-        setError('sample 加载失败。');
-        setStatus('sample 加载失败。', null);
+        setError('サンプル画像を読み込めませんでした。');
+        setStatus('画像を選んでください。');
       }
     });
 
@@ -331,7 +313,7 @@ function toggleSampleList() {
   sampleList.classList.toggle('is-hidden');
   const open = !sampleList.classList.contains('is-hidden');
   if (sampleToggleButton) {
-    sampleToggleButton.textContent = open ? '收起 Sample' : '使用 Sample 图片';
+    sampleToggleButton.textContent = open ? 'サンプル画像を閉じる' : 'サンプル画像を使う';
   }
 }
 
@@ -341,7 +323,7 @@ if (imageInput) {
     selectedFile = file || null;
     selectedSampleUrl = '';
     setPreview(selectedFile);
-    setStatus('待機中', null);
+    setStatus(selectedFile ? '「認識する」を押してください。' : '画像を選んでください。');
     setError('');
     clearResults();
     renderSampleList();

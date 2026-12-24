@@ -147,14 +147,13 @@
       {name:'牛乳', qty:1, unit:'本'}
     ];
     const tbody = document.querySelector('#detTable tbody');
-    tbody.innerHTML = data.map((r, i)=>`
-      <tr>
-        <td>${r.name}</td>
-        <td>${r.qty}</td>
-        <td>${r.unit}</td>
-        <td class="right"><span class="muted">体験用</span></td>
-      </tr>
-    `).join('');
+    tbody.textContent = '';
+    data.forEach((r) => {
+      const row = tbody.insertRow();
+      [r.name, r.qty, r.unit, '体験用'].forEach((value) => {
+        row.insertCell().textContent = value;
+      });
+    });
     document.getElementById('detCount').textContent = data.length;
     let p = 0;
     const timer = setInterval(()=>{

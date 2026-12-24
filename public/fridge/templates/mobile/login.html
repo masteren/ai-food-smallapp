@@ -1,58 +1,38 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>モバイルログイン | AI Pantry OS</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=mobile_asset_v) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css', v=mobile_asset_v) }}">
-</head>
-<body class="page mobile-page">
-  <main class="mobile-shell">
-    <header class="mobile-topbar">
-      <a class="brand" href="{{ url_for('home') }}">
-        <img class="logo" src="{{ url_for('static', filename='big_logo.png') }}" alt="AI Pantry OS">
-        <div>
-          <h1>AI Pantry OS</h1>
-          <small>モバイルログイン</small>
-        </div>
-      </a>
-    </header>
+{% extends "mobile/base.html" %}
+{% block title %}ログイン{% endblock %}
+{% block header_actions %}{% endblock %}
+{% block nav %}{% endblock %}
 
+{% block content %}
     <section class="card mobile-card">
-      <div class="card-h">
-        <h3>ログイン</h3>
-        <small>スマホ専用</small>
-      </div>
       <div class="card-b">
-        <p class="helper">アカウント情報を入力してください。</p>
         {% if error %}
           <div class="mobile-alert" role="alert">{{ error }}</div>
         {% endif %}
         <form class="form" method="post" action="{{ url_for('mobile_login_post') }}" autocomplete="off">
-          <label>ユーザー名</label>
-          <input name="login_username" placeholder="ユーザー名" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly');" required />
-          <label>パスワード</label>
-          <input id="mobile_login_password" name="login_password" type="password" placeholder="••••••••" autocomplete="current-password" readonly onfocus="this.removeAttribute('readonly');" required />
-          <label style="display:flex; gap:8px; align-items:center;">
-            <input id="toggle_mobile_login_password" type="checkbox" style="width:auto;">
-            <span class="helper">パスワードを表示</span>
+          <label for="mobile_login_username">ユーザー名</label>
+          <input id="mobile_login_username" name="login_username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly');" required />
+          <label for="mobile_login_password">パスワード</label>
+          <input id="mobile_login_password" name="login_password" type="password" autocomplete="current-password" readonly onfocus="this.removeAttribute('readonly');" required />
+          <label class="checkline">
+            <input id="toggle_mobile_login_password" type="checkbox">
+            <span>パスワードを表示する</span>
           </label>
           <button class="btn primary block" type="submit">ログイン</button>
         </form>
-        <p class="helper u-mt12">体験用ログイン情報: <kbd>demo</kbd> / <kbd>PantryDemo!2026</kbd></p>
+        <p class="helper">デモ用アカウント: <kbd>demo</kbd> / <kbd>PantryDemo!2026</kbd></p>
       </div>
     </section>
-  </main>
+{% endblock %}
+
+{% block scripts %}
   <script>
     (function () {
       const toggle = document.getElementById("toggle_mobile_login_password");
       const input = document.getElementById("mobile_login_password");
-      if (!toggle || !input) return;
       toggle.addEventListener("change", function () {
         input.type = this.checked ? "text" : "password";
       });
     })();
   </script>
-</body>
-</html>
+{% endblock %}

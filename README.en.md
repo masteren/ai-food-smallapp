@@ -34,6 +34,18 @@ python -c "import db; db.init_db(); db.seed_data()"   # first time only
 python app.py                                          # http://localhost:5000
 ```
 
+The debugger is off by default. To use it during development, start with `FLASK_DEBUG=1 python app.py`.
+
+## Tests
+
+```bash
+# run from the repository root
+pip install pytest
+python -m pytest tests -q
+```
+
+The tests use a temporary database file and never call the OpenAI API. GitHub Actions (`.github/workflows/test.yml`) runs them on every push and pull request.
+
 ## License
 
 [MIT](LICENSE) (source code only; images and demo data such as `public/fridge/static/` are not covered)

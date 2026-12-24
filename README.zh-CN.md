@@ -34,6 +34,18 @@ python -c "import db; db.init_db(); db.seed_data()"   # 仅第一次
 python app.py                                          # http://localhost:5000
 ```
 
+调试器默认关闭。只在开发时需要的话，用 `FLASK_DEBUG=1 python app.py` 启动。
+
+## 测试
+
+```bash
+# 在仓库根目录执行
+pip install pytest
+python -m pytest tests -q
+```
+
+测试使用临时数据库文件，不会调用 OpenAI API。每次 push 和 pull request 时 GitHub Actions（`.github/workflows/test.yml`）也会运行。
+
 ## 许可证
 
 [MIT](LICENSE)（仅源代码；`public/fridge/static/` 等处的图片和演示数据不在范围内）

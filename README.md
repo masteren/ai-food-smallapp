@@ -34,6 +34,18 @@ python -c "import db; db.init_db(); db.seed_data()"   # 初回のみ
 python app.py                                          # http://localhost:5000
 ```
 
+デバッガは既定で無効です。開発中に使う場合だけ `FLASK_DEBUG=1 python app.py` で起動します。
+
+## テスト
+
+```bash
+# リポジトリのルートで実行
+pip install pytest
+python -m pytest tests -q
+```
+
+DB は一時ファイルを使い、OpenAI API は呼びません。push と pull request のたびに GitHub Actions（`.github/workflows/test.yml`）でも実行します。
+
 ## ライセンス
 
 [MIT](LICENSE)（ソースコードのみ。`public/fridge/static/` などの画像・デモデータは対象外）

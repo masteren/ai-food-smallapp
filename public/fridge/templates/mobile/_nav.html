@@ -1,5 +1,5 @@
-<nav class="mobile-nav" aria-label="mobile navigation">
-  <a class="mobile-nav-link{% if mobile_active == 'scan' %} is-active{% endif %}" href="{{ url_for('mobile_scan') }}">スキャン</a>
+<nav class="mobile-nav" aria-label="メニュー">
+  <a class="mobile-nav-link{% if mobile_active == 'scan' %} is-active{% endif %}" href="{{ url_for('mobile_scan') }}">AI認識</a>
   <a class="mobile-nav-link{% if mobile_active == 'pantry' %} is-active{% endif %}" href="{{ url_for('mobile_pantry') }}">在庫</a>
   <a class="mobile-nav-link{% if mobile_active == 'dashboard' %} is-active{% endif %}" href="{{ url_for('mobile_dashboard') }}">統計</a>
   <a class="mobile-nav-link{% if mobile_active == 'recipes' %} is-active{% endif %}" href="{{ url_for('mobile_recipes') }}">レシピ</a>

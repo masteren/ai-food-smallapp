@@ -2,106 +2,95 @@
 {% set title="AI認識 | AI Pantry OS" %}
 {% set active="vision" %}
 {% set header_title="AI認識" %}
-{% set header_subtitle="画像アップロード → 食材JSON取得" %}
 {% set demo_labels = {'fridge':'冷蔵庫','cart':'買い物','table':'テーブル'} %}
 
 {% block content %}
   <div class="pagehead">
     <div>
-      <h2>AI 食材認識（クラウド）</h2>
-      <p>画像をアップロードして、食材リストを取得します（API経由）。</p>
-    </div>
-    <div class="smallrow">
-      <a class="btn" href="{{ url_for('vision') }}">AI認識ページ</a>
+      <h2>写真から食材を登録</h2>
+      <p>写真を1枚送ると、写っている食材の名前・数量・単位を表にします。内容を直してから在庫に追加できます。</p>
     </div>
   </div>
 
-  <div class="grid cols-2">
-    <div class="card">
-      <div class="card-h">
-        <h3>アップロード</h3>
-        <small>jpg / png</small>
-      </div>
-      <div class="card-b">
-        <div class="form">
-          <label>画像ファイル</label>
-          <div class="demo-filename" id="fileNameText">選択なし</div>
-          <div class="file-picker">
-            <input type="file" id="imageInput" accept="image/*" class="file-input-native" />
-            <button class="btn btn-upload" type="button" id="filePickButton">画像を選択</button>
-            <span class="helper" id="filePickHint">未選択</span>
-          </div>
-          <div id="previewWrap" class="demo-preview u-mt8" style="display:none;">
-            <img id="previewImage" alt="選択画像プレビュー" />
-          </div>
-          <button class="btn small u-mt8" id="previewZoomButton" type="button" style="display:none;">画像を拡大</button>
-          <div class="helper u-mt8 preview-zoom-text" id="previewZoomText" style="display:none;">画像をクリックすると拡大表示できます。</div>
-          <div class="smallrow">
-            <button class="btn primary" type="button" onclick="runVision()">解析開始</button>
-            <button class="btn btn-ghost" type="button" onclick="clearResult()">クリア</button>
-            <button class="btn btn-accent" type="button" id="sampleSelectButton" onclick="openSamplePanel()">サンプル画像から選ぶ</button>
-            <span class="sample-picked-badge is-hidden" id="samplePickedBadge">サンプル選択済み</span>
-          </div>
-          {% if demo_only %}
-          <div class="helper u-mt8">デモ版では「サンプル画像から選ぶ」の画像で AI 認識をお試しいただけます。</div>
-          {% endif %}
-        </div>
-        <div class="helper u-mt12" id="statusRow">
-          <span id="statusText">待機中</span>
-          <span id="cacheBadge" class="demo-badge demo-badge-hidden">Live</span>
-        </div>
-      </div>
-    </div>
+  {% if demo_only %}
+    <p class="notice">この公開デモは OpenAI API を呼びません。認識できるのは、結果を保存済みのサンプル画像だけです。</p>
+  {% endif %}
 
-    <div class="card">
+  <div class="grid cols-2">
+    <section class="card">
       <div class="card-h">
-        <h3>検出結果</h3>
-        <small>手動編集して保存可能</small>
+        <h3>画像</h3>
+        <small>10MB まで</small>
       </div>
       <div class="card-b">
-        <table class="table" id="resultTable">
-          <thead>
-            <tr>
-              <th>食材</th>
-              <th>数量</th>
-              <th>単位</th>
-              <th>信頼度</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td class="muted" colspan="4">まだ結果がありません。</td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="u-mt12 smallrow">
-          <button class="btn primary" type="button" onclick="saveToPantry()">所持食材に反映</button>
-          <span class="helper" id="saveStatus"></span>
+        <div class="file-picker">
+          <input type="file" id="imageInput" accept="image/*" class="file-input-native" />
+          <button class="btn" type="button" id="filePickButton">画像を選ぶ</button>
+          <button class="btn" type="button" id="sampleSelectButton">サンプル画像から選ぶ</button>
         </div>
+        <div class="demo-filename u-mt8" id="fileNameText">未選択</div>
+        <div id="previewWrap" class="demo-preview u-mt8" hidden>
+          <img id="previewImage" alt="選んだ画像" />
+        </div>
+        <p class="helper u-mb0" id="previewZoomText" hidden>画像をクリックすると拡大します。</p>
+        <div class="smallrow u-mt12">
+          <button class="btn primary" type="button" id="runButton">認識する</button>
+          <button class="btn" type="button" id="clearButton">クリア</button>
+        </div>
+        <p class="helper u-mt12 u-mb0" aria-live="polite">
+          <span id="statusText">画像を選んでください。</span>
+          <span id="cacheBadge" class="demo-badge" hidden></span>
+        </p>
       </div>
-    </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h">
+        <h3>認識結果</h3>
+        <small>名前・数量・単位は変更できます。</small>
+      </div>
+      <table class="table" id="resultTable">
+        <thead>
+          <tr>
+            <th>食材</th>
+            <th>数量</th>
+            <th>単位</th>
+            <th>信頼度</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="muted" colspan="4">まだ結果がありません。</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="card-b smallrow">
+        <button class="btn primary" type="button" id="saveButton">在庫に追加する</button>
+        <span class="helper" id="saveStatus" aria-live="polite"></span>
+      </div>
+    </section>
   </div>
 
   <div id="demoPanel" class="demo-panel" aria-hidden="true">
-    <div class="demo-panel-backdrop" onclick="closeSamplePanel()"></div>
+    <div class="demo-panel-backdrop" data-close="sample"></div>
     <div class="demo-panel-body">
       <div class="demo-panel-head">
         <div>
           <h3>サンプル画像</h3>
-          <p class="helper u-mb0">サンプル画像を選ぶと自動で認識します。</p>
+          <p class="helper u-mb0">認識結果を保存済みの画像は、API を呼ばずに結果を表示します。</p>
         </div>
-        <button class="iconbtn" type="button" onclick="closeSamplePanel()">✕</button>
-      </div>
-      <div class="demo-view-toggle">
-        <button class="demo-view-btn is-active" type="button" data-view="featured">おすすめ</button>
-        <button class="demo-view-btn" type="button" data-view="all">すべて</button>
+        <button class="btn small" type="button" data-close="sample">閉じる</button>
       </div>
       <div class="demo-tabs">
         {% for group in demo_catalog %}
           <button class="demo-tab {% if loop.first %}is-active{% endif %}" type="button" data-tab="{{ group.key }}">
-            {{ demo_labels[group.key] }}
+            {{ demo_labels[group.key] }}（{{ group.images|length }}枚）
           </button>
         {% endfor %}
+      </div>
+      <div class="demo-view-toggle">
+        <button class="demo-view-btn is-active" type="button" data-view="featured">先頭の4枚</button>
+        <button class="demo-view-btn" type="button" data-view="all">すべて</button>
       </div>
       <div class="demo-tab-panels">
         {% for group in demo_catalog %}
@@ -109,50 +98,48 @@
             {% if group.images %}
               <div class="demo-grid">
                 {% for image_url in group.images %}
-                  <button class="demo-thumb" type="button" data-index="{{ loop.index0 }}" onclick="openConfirm('{{ image_url }}','{{ group.key }}', {{ loop.index0 }})">
-                    <img src="{{ image_url }}" alt="{{ demo_labels[group.key] }}" loading="lazy" />
-                    <span class="demo-thumb-label">{{ demo_labels[group.key] }}</span>
+                  {% set label = demo_labels[group.key] ~ ' ' ~ loop.index %}
+                  <button class="demo-thumb" type="button" data-index="{{ loop.index0 }}" data-url="{{ image_url }}" data-label="{{ label }}">
+                    <img src="{{ image_url }}" alt="" loading="lazy" />
+                    <span class="demo-thumb-label">{{ label }}</span>
                   </button>
                 {% endfor %}
               </div>
             {% else %}
-              <div class="helper">サンプル画像が見つかりません。</div>
+              <div class="helper">サンプル画像がありません。</div>
             {% endif %}
           </div>
         {% endfor %}
-      </div>
-      <div class="demo-panel-foot">
-        <span class="helper">画像をクリックすると確認画面が開きます。</span>
       </div>
     </div>
   </div>
 
   <div id="confirmModal" class="demo-confirm" aria-hidden="true">
-    <div class="demo-confirm-backdrop" onclick="closeConfirm()"></div>
+    <div class="demo-confirm-backdrop" data-close="confirm"></div>
     <div class="demo-confirm-body">
       <div class="demo-confirm-head">
-        <strong>確認</strong>
-        <button class="iconbtn" type="button" onclick="closeConfirm()">✕</button>
+        <strong id="confirmLabel"></strong>
+        <button class="btn small" type="button" data-close="confirm">閉じる</button>
       </div>
       <div class="demo-confirm-preview">
-        <img id="confirmImage" alt="選択画像プレビュー" />
+        <img id="confirmImage" alt="" />
       </div>
       <div class="demo-confirm-foot">
-        <button class="btn primary" type="button" onclick="confirmSample()">この画像で認識する</button>
-        <button class="btn btn-ghost" type="button" onclick="closeConfirm()">キャンセル</button>
+        <button class="btn" type="button" data-close="confirm">キャンセル</button>
+        <button class="btn primary" type="button" id="confirmSampleButton">この画像を使う</button>
       </div>
     </div>
   </div>
 
   <div id="previewZoomModal" class="demo-confirm" aria-hidden="true">
-    <div class="demo-confirm-backdrop" onclick="closePreviewZoom()"></div>
+    <div class="demo-confirm-backdrop" data-close="zoom"></div>
     <div class="demo-confirm-body preview-zoom-body">
       <div class="demo-confirm-head">
-        <strong>画像プレビュー（拡大）</strong>
-        <button class="iconbtn" type="button" onclick="closePreviewZoom()">✕</button>
+        <strong>選んだ画像</strong>
+        <button class="btn small" type="button" data-close="zoom">閉じる</button>
       </div>
       <div class="demo-confirm-preview preview-zoom-preview">
-        <img id="previewZoomImage" alt="拡大プレビュー" />
+        <img id="previewZoomImage" alt="選んだ画像（拡大）" />
       </div>
     </div>
   </div>
@@ -160,406 +147,287 @@
 
 {% block scripts %}
 <script>
-  const statusText = document.getElementById('statusText');
-  const cacheBadge = document.getElementById('cacheBadge');
-  const previewWrap = document.getElementById('previewWrap');
-  const previewImage = document.getElementById('previewImage');
+(function () {
+  const ERROR_TEXT = {
+    missing_image: '画像を選んでください。',
+    empty_image: '画像を読み込めませんでした。別の画像を選んでください。',
+    demo_only: 'この公開デモでは、サンプル画像だけ認識できます。「サンプル画像から選ぶ」から選んでください。',
+    missing_api_key: 'OPENAI_API_KEY が設定されていないため、認識できません。',
+    timeout: '時間内に結果が返らなかったため、中止しました。',
+    non_json_response: 'AI の応答を読み取れませんでした。もう一度お試しください。',
+    vision_error: '画像認識 API でエラーが発生しました。',
+    invalid_payload: '送信内容が正しくありません。',
+    cross_site_request: 'このページを再読み込みしてから、もう一度お試しください。'
+  };
+  const CACHE_LABEL = { Live: 'API で認識', Cached: '保存済みの結果' };
+
   const imageInput = document.getElementById('imageInput');
   const fileNameText = document.getElementById('fileNameText');
-  const filePickButton = document.getElementById('filePickButton');
-  const filePickHint = document.getElementById('filePickHint');
-  const sampleSelectButton = document.getElementById('sampleSelectButton');
-  const samplePickedBadge = document.getElementById('samplePickedBadge');
+  const previewWrap = document.getElementById('previewWrap');
+  const previewImage = document.getElementById('previewImage');
+  const previewZoomText = document.getElementById('previewZoomText');
+  const statusText = document.getElementById('statusText');
+  const cacheBadge = document.getElementById('cacheBadge');
+  const saveStatus = document.getElementById('saveStatus');
+  const resultBody = document.querySelector('#resultTable tbody');
+  const samplePanel = document.getElementById('demoPanel');
   const confirmModal = document.getElementById('confirmModal');
   const confirmImage = document.getElementById('confirmImage');
-  const previewZoomModal = document.getElementById('previewZoomModal');
-  const previewZoomImage = document.getElementById('previewZoomImage');
-  const previewZoomButton = document.getElementById('previewZoomButton');
-  const previewZoomText = document.getElementById('previewZoomText');
+  const confirmLabel = document.getElementById('confirmLabel');
+  const zoomModal = document.getElementById('previewZoomModal');
+  const zoomImage = document.getElementById('previewZoomImage');
+
   let selectedFile = null;
   let selectedFromSample = false;
-  let previewObjectUrl = null;
-  let zoomObjectUrl = null;
+  let previewUrl = null;
+  let pendingSample = null;
 
-  function setPreview(file){
-    if(previewObjectUrl){
-      URL.revokeObjectURL(previewObjectUrl);
-      previewObjectUrl = null;
+  function setOpen(dialog, open) {
+    dialog.classList.toggle('open', open);
+    dialog.setAttribute('aria-hidden', open ? 'false' : 'true');
+    const anyOpen = [samplePanel, confirmModal, zoomModal].some((el) => el.classList.contains('open'));
+    document.body.style.overflow = anyOpen ? 'hidden' : '';
+  }
+
+  const closers = {
+    sample: () => setOpen(samplePanel, false),
+    confirm: () => {
+      setOpen(confirmModal, false);
+      confirmImage.removeAttribute('src');
+      pendingSample = null;
+    },
+    zoom: () => {
+      setOpen(zoomModal, false);
+      zoomImage.removeAttribute('src');
     }
-    if(!file){
-      previewWrap.style.display = 'none';
+  };
+
+  function selectFile(file, sampleLabel) {
+    selectedFile = file;
+    selectedFromSample = Boolean(file && sampleLabel);
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+    }
+    if (!file) {
       previewImage.removeAttribute('src');
-      if(previewZoomButton){
-        previewZoomButton.style.display = 'none';
-      }
-      if(previewZoomText){
-        previewZoomText.style.display = 'none';
-      }
-      fileNameText.textContent = '選択なし';
+      previewWrap.hidden = true;
+      previewZoomText.hidden = true;
+      fileNameText.textContent = '未選択';
       return;
     }
-    previewObjectUrl = URL.createObjectURL(file);
-    previewImage.src = previewObjectUrl;
-    previewWrap.style.display = 'block';
-    if(previewZoomButton){
-      previewZoomButton.style.display = 'inline-flex';
-    }
-    if(previewZoomText){
-      previewZoomText.style.display = 'block';
-    }
-    fileNameText.textContent = file.name || '選択済み';
-    if(filePickHint){
-      filePickHint.textContent = selectedFromSample ? 'サンプル画像' : '選択済み';
-    }
+    previewUrl = URL.createObjectURL(file);
+    previewImage.src = previewUrl;
+    previewWrap.hidden = false;
+    previewZoomText.hidden = false;
+    fileNameText.textContent = sampleLabel ? 'サンプル: ' + sampleLabel : file.name;
   }
 
-  function setSampleSelectedState(enabled, label){
-    selectedFromSample = enabled === true;
-    if(!sampleSelectButton || !samplePickedBadge){
-      return;
-    }
-    sampleSelectButton.classList.toggle('is-selected', selectedFromSample);
-    sampleSelectButton.textContent = selectedFromSample ? 'サンプル画像を変更' : 'サンプル画像から選ぶ';
-    samplePickedBadge.classList.toggle('is-hidden', !selectedFromSample);
-    samplePickedBadge.textContent = selectedFromSample ? (label || 'サンプル選択済み') : 'サンプル選択済み';
-  }
-
-  function syncNativeFileInput(file){
-    if(!imageInput){
-      return;
-    }
-    if(!file){
-      imageInput.value = '';
-      return;
-    }
-    try{
-      if(typeof DataTransfer === 'function'){
-        const dt = new DataTransfer();
-        dt.items.add(file);
-        imageInput.files = dt.files;
-      }
-    }catch(e){
-      // Some browsers block programmatic file assignment.
-    }
-  }
-
-  function setCacheBadge(status){
-    if(!cacheBadge){
-      return;
-    }
-    if(!status){
-      cacheBadge.classList.add('demo-badge-hidden');
-      cacheBadge.textContent = '';
-      cacheBadge.classList.remove('demo-badge-live', 'demo-badge-cached');
-      return;
-    }
-    cacheBadge.textContent = status;
-    cacheBadge.classList.remove('demo-badge-hidden');
+  function setCacheBadge(status) {
+    cacheBadge.hidden = !CACHE_LABEL[status];
+    cacheBadge.textContent = CACHE_LABEL[status] || '';
     cacheBadge.classList.toggle('demo-badge-live', status === 'Live');
     cacheBadge.classList.toggle('demo-badge-cached', status === 'Cached');
   }
 
-  async function sendToVision(file, options = {}){
-    const isDemo = options.isDemo === true;
-    statusText.textContent = isDemo ? 'サンプル解析中...' : '解析中...';
+  function addInputCell(row, field, value, className) {
+    const input = document.createElement('input');
+    input.value = value;
+    input.dataset.field = field;
+    if (className) {
+      input.className = className;
+    }
+    row.insertCell().appendChild(input);
+  }
+
+  // Names come from the AI (and from text printed on packages), so build cells with DOM APIs only.
+  function renderRows(items) {
+    resultBody.textContent = '';
+    if (!items || items.length === 0) {
+      const cell = resultBody.insertRow().insertCell();
+      cell.colSpan = 4;
+      cell.className = 'muted';
+      cell.textContent = 'まだ結果がありません。';
+      return;
+    }
+    items.forEach((item) => {
+      const row = resultBody.insertRow();
+      addInputCell(row, 'name', item.name_ja || item.name || '');
+      addInputCell(row, 'quantity', item.quantity === undefined ? 1 : item.quantity, 'w-num');
+      addInputCell(row, 'unit', item.unit || '個', 'w-num');
+      const confidence = row.insertCell();
+      confidence.className = 'muted';
+      confidence.textContent = typeof item.confidence === 'number' ? Math.round(item.confidence * 100) + '%' : '—';
+    });
+  }
+
+  async function runVision() {
+    if (!selectedFile) {
+      statusText.textContent = '画像を選んでください。';
+      return;
+    }
+    statusText.textContent = '認識しています…';
     setCacheBadge(null);
+    saveStatus.textContent = '';
     const formData = new FormData();
-    formData.append('image', file);
-    try{
+    formData.append('image', selectedFile);
+    try {
       const res = await fetch('/api/vision/ingredients', {
         method: 'POST',
         body: formData,
-        headers: isDemo ? {'X-Demo-Image': '1'} : {}
+        headers: selectedFromSample ? { 'X-Demo-Image': '1' } : {}
       });
+      if (res.status === 413) {
+        statusText.textContent = '画像が10MBを超えています。';
+        renderRows([]);
+        return;
+      }
       const data = await res.json();
-      const cacheStatus = res.headers.get('X-Cache-Status');
-      const isFallback = res.headers.get('X-Cache-Fallback') === '1';
-      setCacheBadge(cacheStatus);
-      if(data.error === 'demo_only'){
-        statusText.textContent = 'デモ版のため、サンプル画像のみ認識できます。「サンプル画像から選ぶ」からお試しください。';
+      if (!res.ok) {
+        statusText.textContent = ERROR_TEXT[data.error] || '認識できませんでした。';
         renderRows([]);
         return;
       }
-      if(!res.ok){
-        statusText.textContent = data.error ? `エラー: ${data.error}` : 'エラーが発生しました。';
-        renderRows([]);
-        return;
-      }
-      if(isFallback){
-        statusText.textContent = 'Live 失敗のため Cached 結果を表示しました。';
-      }else{
-        statusText.textContent = `取得完了: ${data.ingredients.length} 件`;
-      }
+      setCacheBadge(res.headers.get('X-Cache-Status'));
+      const count = data.ingredients.length;
+      statusText.textContent = res.headers.get('X-Cache-Fallback') === '1'
+        ? `API を呼べなかったため、保存済みの結果を表示しています（${count} 件）。`
+        : `${count} 件の食材が見つかりました。`;
       renderRows(data.ingredients);
-    }catch(e){
-      statusText.textContent = '通信エラーが発生しました。';
+    } catch (e) {
+      statusText.textContent = '通信できませんでした。';
       setCacheBadge(null);
       renderRows([]);
     }
   }
 
-  async function runVision(){
-    const file = selectedFile || (imageInput.files && imageInput.files[0]);
-    if(!file){
-      statusText.textContent = '画像を選択してください。';
-      return;
-    }
-    await sendToVision(file, {isDemo: selectedFromSample});
-  }
-
-  function openConfirm(imageUrl, category, index){
-    confirmImage.src = imageUrl;
-    confirmImage.dataset.url = imageUrl;
-    if(category){
-      confirmImage.dataset.category = category;
-    }
-    if(typeof index === 'number'){
-      confirmImage.dataset.index = String(index);
-    }
-    confirmModal.classList.add('open');
-    confirmModal.setAttribute('aria-hidden', 'false');
-  }
-
-  function closeConfirm(){
-    confirmModal.classList.remove('open');
-    confirmModal.setAttribute('aria-hidden', 'true');
-    confirmImage.removeAttribute('src');
-    delete confirmImage.dataset.url;
-  }
-
-  function openPreviewZoom(){
-    if(!previewImage || !previewImage.src || !previewZoomModal || !previewZoomImage){
-      return;
-    }
-    if(zoomObjectUrl){
-      URL.revokeObjectURL(zoomObjectUrl);
-      zoomObjectUrl = null;
-    }
-    if(selectedFile){
-      zoomObjectUrl = URL.createObjectURL(selectedFile);
-      previewZoomImage.src = zoomObjectUrl;
-    }else{
-      previewZoomImage.src = previewImage.src;
-    }
-    previewZoomModal.classList.add('open');
-    previewZoomModal.setAttribute('aria-hidden', 'false');
-    document.body.style.overflow = 'hidden';
-  }
-
-  function closePreviewZoom(){
-    if(!previewZoomModal || !previewZoomImage){
-      return;
-    }
-    previewZoomModal.classList.remove('open');
-    previewZoomModal.setAttribute('aria-hidden', 'true');
-    previewZoomImage.removeAttribute('src');
-    if(zoomObjectUrl){
-      URL.revokeObjectURL(zoomObjectUrl);
-      zoomObjectUrl = null;
-    }
-    document.body.style.overflow = '';
-  }
-
-  async function confirmSample(){
-    const imageUrl = confirmImage.dataset.url;
-    if(!imageUrl){
-      return;
-    }
-    try{
-      const res = await fetch(imageUrl);
-      if(!res.ok){
-        statusText.textContent = 'サンプル画像の取得に失敗しました。';
+  async function saveToPantry() {
+    const items = [];
+    resultBody.querySelectorAll('tr').forEach((row) => {
+      const nameInput = row.querySelector('[data-field="name"]');
+      const name = nameInput ? nameInput.value.trim() : '';
+      if (!name) {
         return;
       }
-      const blob = await res.blob();
-      const rawName = (imageUrl.split('/').pop() || '').split('?')[0];
-      const decodedName = rawName ? decodeURIComponent(rawName) : '';
-      const category = confirmImage.dataset.category || 'sample';
-      const index = Number(confirmImage.dataset.index || 0) + 1;
-      const padded = String(index).padStart(2, '0');
-      const baseName = decodedName && !decodedName.includes('%') ? decodedName : `demo_${category}_${padded}.jpg`;
-      const file = new File([blob], baseName, {type: blob.type || 'image/jpeg'});
-      selectedFile = file;
-      syncNativeFileInput(file);
-      setSampleSelectedState(true, `選択済み: ${category}-${padded}`);
-      setPreview(file);
-      closeConfirm();
-      closeSamplePanel();
-      statusText.textContent = 'サンプルを選択しました。解析開始を押してください。';
-    }catch(e){
-      statusText.textContent = 'サンプル画像の取得に失敗しました。';
-    }
-  }
-
-  function renderRows(items){
-    const tbody = document.querySelector('#resultTable tbody');
-    if(!items || items.length === 0){
-      tbody.innerHTML = '<tr><td class="muted" colspan="4">まだ結果がありません。</td></tr>';
-      return;
-    }
-    tbody.innerHTML = items.map(item => {
-      const displayName = item.name_ja || item.name || '';
-      const qty = item.quantity !== undefined ? item.quantity : '-';
-      const conf = item.confidence !== undefined ? item.confidence : '-';
-      const unit = item.unit !== undefined ? item.unit : '個';
-      return `
-        <tr>
-          <td><input value="${displayName}" data-field="name" /></td>
-          <td><input value="${qty}" data-field="quantity" style="width:84px" /></td>
-          <td><input value="${unit}" data-field="unit" style="width:84px" /></td>
-          <td>${conf}</td>
-        </tr>
-      `;
-    }).join('');
-  }
-
-  function clearResult(){
-    syncNativeFileInput(null);
-    selectedFile = null;
-    setSampleSelectedState(false);
-    setPreview(null);
-    if(filePickHint){
-      filePickHint.textContent = '未選択';
-    }
-    statusText.textContent = '待機中';
-    setCacheBadge(null);
-    renderRows([]);
-    document.getElementById('saveStatus').textContent = '';
-  }
-
-  function openSamplePanel(){
-    const panel = document.getElementById('demoPanel');
-    if(!panel){
-      return;
-    }
-    panel.classList.add('open');
-    panel.setAttribute('aria-hidden', 'false');
-    document.body.style.overflow = 'hidden';
-  }
-
-  function closeSamplePanel(){
-    const panel = document.getElementById('demoPanel');
-    if(!panel){
-      return;
-    }
-    panel.classList.remove('open');
-    panel.setAttribute('aria-hidden', 'true');
-    document.body.style.overflow = '';
-  }
-
-  function setupDemoTabs(){
-    const tabs = Array.from(document.querySelectorAll('.demo-tab'));
-    const panels = Array.from(document.querySelectorAll('.demo-tab-panel'));
-    if(tabs.length === 0){
-      return;
-    }
-    tabs.forEach(tab => {
-      tab.addEventListener('click', () => {
-        const target = tab.getAttribute('data-tab');
-        tabs.forEach(btn => btn.classList.toggle('is-active', btn === tab));
-        panels.forEach(panel => {
-          panel.classList.toggle('is-active', panel.getAttribute('data-panel') === target);
-        });
+      items.push({
+        name,
+        quantity: row.querySelector('[data-field="quantity"]').value,
+        unit: row.querySelector('[data-field="unit"]').value
       });
     });
-  }
-
-  function setupDemoViews(){
-    const buttons = Array.from(document.querySelectorAll('.demo-view-btn'));
-    const thumbs = Array.from(document.querySelectorAll('.demo-thumb'));
-    const applyView = (view) => {
-      buttons.forEach(btn => btn.classList.toggle('is-active', btn.dataset.view === view));
-      thumbs.forEach(thumb => {
-        const index = Number(thumb.dataset.index || 0);
-        if(view === 'featured' && index >= 4){
-          thumb.classList.add('is-hidden');
-        }else{
-          thumb.classList.remove('is-hidden');
-        }
-      });
-    };
-    buttons.forEach(btn => {
-      btn.addEventListener('click', () => {
-        applyView(btn.dataset.view);
-      });
-    });
-    applyView('featured');
-  }
-
-  async function saveToPantry(){
-    const rows = Array.from(document.querySelectorAll('#resultTable tbody tr'));
-    const items = [];
-    rows.forEach(row => {
-      const nameInput = row.querySelector('[data-field="name"]');
-      if(!nameInput){ return; }
-      const quantityInput = row.querySelector('[data-field="quantity"]');
-      const unitInput = row.querySelector('[data-field="unit"]');
-      const name = nameInput.value.trim();
-      if(!name){ return; }
-      const quantity = quantityInput ? quantityInput.value : 1;
-      const unit = unitInput ? unitInput.value : '個';
-      items.push({name, quantity, unit});
-    });
-    const status = document.getElementById('saveStatus');
-    if(items.length === 0){
-      status.textContent = '保存できる項目がありません。';
+    if (items.length === 0) {
+      saveStatus.textContent = '追加できる食材がありません。';
       return;
     }
-    status.textContent = '保存中...';
-    try{
+    saveStatus.textContent = '追加しています…';
+    try {
       const res = await fetch('/api/vision/save', {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ingredients: items})
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ingredients: items })
       });
       const data = await res.json();
-      if(!res.ok){
-        status.textContent = data.error ? `エラー: ${data.error}` : '保存に失敗しました。';
-        return;
+      saveStatus.textContent = res.ok
+        ? `${data.saved} 件を在庫に追加しました。`
+        : (ERROR_TEXT[data.error] || '在庫に追加できませんでした。');
+    } catch (e) {
+      saveStatus.textContent = '通信できませんでした。';
+    }
+  }
+
+  function clearAll() {
+    imageInput.value = '';
+    selectFile(null);
+    statusText.textContent = '画像を選んでください。';
+    setCacheBadge(null);
+    renderRows([]);
+    saveStatus.textContent = '';
+  }
+
+  async function confirmSample() {
+    if (!pendingSample) {
+      return;
+    }
+    const { url, label } = pendingSample;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error('sample_fetch_failed');
       }
-      status.textContent = `保存完了: ${data.saved} 件`;
-    }catch(e){
-      status.textContent = '通信エラーが発生しました。';
+      const blob = await res.blob();
+      const name = decodeURIComponent(url.split('/').pop().split('?')[0]) || 'sample.jpg';
+      imageInput.value = '';
+      selectFile(new File([blob], name, { type: blob.type || 'image/jpeg' }), label);
+      closers.confirm();
+      closers.sample();
+      statusText.textContent = 'サンプル画像を選びました。「認識する」を押してください。';
+    } catch (e) {
+      statusText.textContent = 'サンプル画像を読み込めませんでした。';
     }
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
-    setupDemoTabs();
-    setupDemoViews();
-    const params = new URLSearchParams(window.location.search);
-    if(params.get('demo')){
-      openSamplePanel();
-    }
-  });
-
-  imageInput.addEventListener('change', () => {
-    const file = imageInput.files && imageInput.files[0];
-    selectedFile = file || null;
-    setSampleSelectedState(false);
-    setPreview(selectedFile);
-    if(filePickHint){
-      filePickHint.textContent = selectedFile ? '選択済み' : '未選択';
-    }
-  });
-
-  if(filePickButton){
-    filePickButton.addEventListener('click', () => imageInput.click());
-  }
-
-  if(previewWrap){
-    previewWrap.addEventListener('click', (event) => {
-      openPreviewZoom();
+  function showThumbs(view) {
+    document.querySelectorAll('.demo-view-btn').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.view === view);
+    });
+    document.querySelectorAll('.demo-thumb').forEach((thumb) => {
+      thumb.classList.toggle('is-hidden', view === 'featured' && Number(thumb.dataset.index) >= 4);
     });
   }
 
-  if(previewZoomButton){
-    previewZoomButton.addEventListener('click', openPreviewZoom);
-  }
+  document.getElementById('filePickButton').addEventListener('click', () => imageInput.click());
+  document.getElementById('sampleSelectButton').addEventListener('click', () => setOpen(samplePanel, true));
+  document.getElementById('runButton').addEventListener('click', runVision);
+  document.getElementById('clearButton').addEventListener('click', clearAll);
+  document.getElementById('saveButton').addEventListener('click', saveToPantry);
+  document.getElementById('confirmSampleButton').addEventListener('click', confirmSample);
 
+  imageInput.addEventListener('change', () => {
+    selectFile((imageInput.files && imageInput.files[0]) || null);
+    statusText.textContent = selectedFile ? '「認識する」を押してください。' : '画像を選んでください。';
+  });
+
+  previewWrap.addEventListener('click', () => {
+    zoomImage.src = previewImage.src;
+    setOpen(zoomModal, true);
+  });
+
+  document.querySelectorAll('[data-close]').forEach((el) => {
+    el.addEventListener('click', () => closers[el.dataset.close]());
+  });
   document.addEventListener('keydown', (event) => {
-    if(event.key === 'Escape'){
-      closePreviewZoom();
+    if (event.key === 'Escape') {
+      closers.zoom();
+      closers.confirm();
     }
   });
+
+  document.querySelectorAll('.demo-thumb').forEach((thumb) => {
+    thumb.addEventListener('click', () => {
+      pendingSample = { url: thumb.dataset.url, label: thumb.dataset.label };
+      confirmImage.src = thumb.dataset.url;
+      confirmLabel.textContent = thumb.dataset.label;
+      setOpen(confirmModal, true);
+    });
+  });
+
+  document.querySelectorAll('.demo-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.demo-tab').forEach((btn) => btn.classList.toggle('is-active', btn === tab));
+      document.querySelectorAll('.demo-tab-panel').forEach((panel) => {
+        panel.classList.toggle('is-active', panel.dataset.panel === tab.dataset.tab);
+      });
+    });
+  });
+
+  document.querySelectorAll('.demo-view-btn').forEach((btn) => {
+    btn.addEventListener('click', () => showThumbs(btn.dataset.view));
+  });
+  showThumbs('featured');
+
+  if (new URLSearchParams(window.location.search).get('demo')) {
+    setOpen(samplePanel, true);
+  }
+})();
 </script>
 {% endblock %}

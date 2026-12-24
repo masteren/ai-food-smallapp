@@ -1,183 +1,109 @@
 {% extends "base.html" %}
-{% set title="レシピ詳細 | AI Pantry OS" %}
+{% set title=recipe.title ~ " | AI Pantry OS" %}
 {% set active="recipes" %}
-{% set header_title="レシピ詳細" %}
-{% set header_subtitle="手順・栄養・不足改善ポイント" %}
+{% set header_title="レシピ" %}
 
 {% block content %}
   <div class="pagehead">
     <div>
-      <h2>{{ recipe.title if recipe else "卵と野菜のスープ" }}</h2>
-      <p>所持食材の一致率・不足栄養の改善度で評価。</p>
+      <h2>{{ recipe.title }}</h2>
+      <p>材料 {{ total_ingredients }} 件のうち {{ matched_count }} 件が在庫にあります（一致率 {{ match_rate }}%）。</p>
     </div>
     <div class="smallrow">
-      <a class="btn" href="{{ url_for('recipes') }}">← レシピ一覧</a>
-      {% if recipe %}
-        <a class="btn" href="{{ url_for('recipe_detail', recipe_id=recipe.id, edit=1) }}">編集</a>
-        <form action="/recipes/{{ recipe.id }}/cook" method="post">
-          <button class="btn primary" type="submit">作った（記録）</button>
-        </form>
-      {% else %}
-        <button class="btn primary" type="button">作った（記録）</button>
+      <a class="btn" href="{{ url_for('recipes') }}">レシピ一覧へ戻る</a>
+      {% if not edit_mode %}
+        <a class="btn" href="{{ url_for('recipe_detail', recipe_id=recipe.id, edit=1) }}">材料・手順を編集</a>
       {% endif %}
+      <form action="{{ url_for('recipe_cook', recipe_id=recipe.id) }}" method="post">
+        <button class="btn primary" type="submit">調理を記録</button>
+      </form>
     </div>
   </div>
 
   {% if edit_success %}
-    <div class="card soft u-mt12">
-      <div class="card-b">
-        <p class="helper" style="margin:0; color:#8ff0a4;">{{ edit_success }}</p>
-      </div>
-    </div>
+    <p class="notice is-ok">{{ edit_success }}</p>
   {% endif %}
 
-  {% if edit_mode and recipe %}
-    <div class="card soft u-mt12">
+  {% if edit_mode %}
+    <section class="card">
       <div class="card-h">
-        <h3>レシピ編集</h3>
-        <small>材料と手順のみ編集できます</small>
+        <h3>材料・手順を編集</h3>
+        <small>料理名と栄養は変更できません。</small>
       </div>
       <div class="card-b">
         {% if edit_error %}
-          <p class="helper" style="color:#ffb3b3; margin-top:0;">{{ edit_error }}</p>
+          <p class="notice is-error">{{ edit_error }}</p>
         {% endif %}
         <form class="form" method="post" action="{{ url_for('recipe_edit', recipe_id=recipe.id) }}">
-          <label>材料（1行ごとに `食材名 | 量 | 単位 | 備考`）</label>
-          <textarea name="ingredients_text" rows="8" placeholder="鶏むね肉 | 1 | 枚 | そぎ切り">{{ edit_form.ingredients_text }}</textarea>
-          <p class="helper" style="margin-top:6px;">備考は省略できます。例: `卵 | 2 | 個`</p>
+          <label for="ingredients_text">材料（1行に1つ。「食材名 | 量 | 単位 | 備考」の順。備考は省略可）</label>
+          <textarea id="ingredients_text" name="ingredients_text" rows="8" placeholder="鶏肉 | 200 | g">{{ edit_form.ingredients_text }}</textarea>
 
-          <label>手順（1行ごとに1ステップ）</label>
-          <textarea name="steps_text" rows="6" placeholder="鶏肉を切る&#10;フライパンで焼く">{{ edit_form.steps_text }}</textarea>
+          <label for="steps_text">手順（1行に1つ）</label>
+          <textarea id="steps_text" name="steps_text" rows="6">{{ edit_form.steps_text }}</textarea>
 
-          <div class="smallrow u-mt12">
+          <div class="smallrow">
             <button class="btn primary" type="submit">保存する</button>
-            <a class="btn" href="{{ url_for('recipe_detail', recipe_id=recipe.id) }}">編集を閉じる</a>
+            <a class="btn" href="{{ url_for('recipe_detail', recipe_id=recipe.id) }}">キャンセル</a>
           </div>
         </form>
       </div>
-    </div>
+    </section>
   {% endif %}
 
-  <div class="grid cols-2">
-    <div class="card">
+  <div class="grid cols-2{% if edit_mode %} u-mt16{% endif %}">
+    <section class="card">
       <div class="card-h">
-        <h3>概要</h3>
-        <small>match / score</small>
+        <h3>材料</h3>
       </div>
-      <div class="card-b">
-        <div class="grid cols-2">
-          <div class="kpi-card">
-            <div class="row">
-              <div><span>一致率</span><div class="u-mt8"><strong>{{ match_rate }}%</strong></div></div>
-              <span class="dot green"></span>
-            </div>
-            <div class="bar"><i style="width:{{ match_rate }}%"></i></div>
-          </div>
-          <div class="kpi-card">
-            <div class="row">
-              <div><span>栄養スコア</span><div class="u-mt8"><strong>{{ nutrition.kcal if nutrition else 420 }}</strong> <span class="u-muted">kcal</span></div></div>
-              <div style="color: #4CAF50; font-weight: 700; white-space: nowrap;">たんぱく質 {{ (nutrition.protein if nutrition else 48) }}g</div>
-            </div>
-            <div class="bar"><i style="width:{{ ((nutrition.protein if nutrition else 48) / 50 * 100) % 100 }}%"></i></div>
-          </div>
+      <table class="table">
+        <thead><tr><th>食材</th><th>量</th><th>備考</th></tr></thead>
+        <tbody>
+          {% for ing in ingredients %}
+            <tr>
+              <td>{{ ing.name }}</td>
+              <td class="muted">{{ ing.quantity }} {{ ing.unit }}</td>
+              <td class="muted">{{ ing.note }}</td>
+            </tr>
+          {% else %}
+            <tr><td class="muted" colspan="3">材料が登録されていません。</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <div class="card-h">
+          <h3>手順</h3>
         </div>
-
-        <div class="u-mt12 smallrow">
-          <span class="tag"><b>Match</b> {{ matched_count }}/{{ total_ingredients }}</span>
-          <span class="tag"><b>Protein</b> {{ nutrition.protein if nutrition else 48 }}g</span>
-          <span class="tag"><b>Veg</b> {{ nutrition.veg_score if nutrition else 2 }}</span>
-        </div>
-
-        <div class="hr"></div>
-
-        <h3 style="margin:0 0 10px; font-size:14px;">不足改善ポイント</h3>
-        <div class="grid" style="gap:10px;">
-          <div class="kpi-card">
-            <div class="row">
-              <div>
-                <div class="tag"><b>改善</b> 野菜</div>
-                <div class="u-mt8 helper">葉物を追加すると A 評価に到達しやすい。</div>
-              </div>
-              <span class="dot amber"></span>
-            </div>
-          </div>
-          <div class="kpi-card">
-            <div class="row">
-              <div>
-                <div class="tag"><b>維持</b> タンパク質</div>
-                <div class="u-mt8 helper">卵 + 鶏胸肉で十分。脂質は控えめに。</div>
-              </div>
-              <span class="dot green"></span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-h">
-        <h3>材料 / 手順</h3>
-        <small>step-by-step</small>
-      </div>
-      <div class="card-b">
-        <h3 style="margin:0 0 10px; font-size:14px;">材料</h3>
-        <table class="table">
-          <thead><tr><th>食材</th><th>量</th><th>備考</th></tr></thead>
-          <tbody>
-            {% if ingredients %}
-              {% for ing in ingredients %}
-                <tr>
-                  <td>{{ ing.name }}</td>
-                  <td class="muted">{{ ing.quantity }}{{ ing.unit }}</td>
-                  <td class="muted">{{ ing.note or ingredient_note(ing.name, ing.unit, ing.quantity) }}</td>
-                </tr>
-              {% endfor %}
-            {% else %}
-              <tr><td>卵</td><td class="muted">2個</td><td class="muted">溶いておく</td></tr>
-              <tr><td>ブロッコリー</td><td class="muted">1/2株</td><td class="muted">冷凍でもOK</td></tr>
-              <tr><td>鶏ガラスープ</td><td class="muted">小さじ2</td><td class="muted">塩で調整</td></tr>
-              <tr><td>水</td><td class="muted">400ml</td><td class="muted">—</td></tr>
-            {% endif %}
-          </tbody>
-        </table>
-
-        <div class="u-mt12"></div>
-
-        <h3 style="margin:0 0 10px; font-size:14px;">手順</h3>
-        <table class="table">
-          <thead><tr><th>#</th><th>内容</th><th class="right">目安</th></tr></thead>
-          <tbody>
-            {% if steps %}
+        <div class="card-b">
+          {% if steps %}
+            <ol class="steps">
               {% for step in steps %}
-                <tr>
-                  <td class="muted">{{ loop.index }}</td>
-                  <td>{{ step }}</td>
-                  <td class="right muted">
-                    {% if '煮' in step or '蒸' in step or '茹' in step %}
-                      約5分
-                    {% elif '焼' in step or '炒' in step or '揚' in step %}
-                      約3分
-                    {% elif '切' in step or '混' in step or '下ごしらえ' in step %}
-                      約2分
-                    {% else %}
-                      約2分
-                    {% endif %}
-                  </td>
-                </tr>
+                <li>{{ step }}</li>
               {% endfor %}
-            {% else %}
-              <tr><td class="muted">1</td><td>鍋に水・スープを入れて沸かす</td><td class="right muted">2分</td></tr>
-              <tr><td class="muted">2</td><td>ブロッコリーを入れて加熱</td><td class="right muted">3分</td></tr>
-              <tr><td class="muted">3</td><td>溶き卵を回し入れて完成</td><td class="right muted">1分</td></tr>
-            {% endif %}
+            </ol>
+          {% else %}
+            <p class="helper u-mb0">手順が登録されていません。</p>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h">
+          <h3>栄養</h3>
+        </div>
+        <table class="table">
+          <tbody>
+            <tr><th>カロリー</th><td>{{ nutrition.kcal }} kcal</td></tr>
+            <tr><th>たんぱく質</th><td>{{ nutrition.protein }} g</td></tr>
+            <tr><th>脂質</th><td>{{ nutrition.fat }} g</td></tr>
+            <tr><th>炭水化物</th><td>{{ nutrition.carb }} g</td></tr>
+            <tr><th>食塩相当量</th><td>{{ nutrition.salt }} g</td></tr>
+            <tr><th>野菜スコア</th><td>{{ nutrition.veg_score }}</td></tr>
           </tbody>
         </table>
-
-        <div class="u-mt12 smallrow">
-          <button class="btn">買い物リストへ</button>
-          <button class="btn primary">このレシピを保存</button>
-        </div>
-      </div>
+      </section>
     </div>
   </div>
 {% endblock %}

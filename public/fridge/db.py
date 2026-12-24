@@ -11,10 +11,6 @@ DB_PATH = Path(__file__).with_name("db.sqlite3")
 
 
 def is_seeded(conn: sqlite3.Connection) -> bool:
-    """
-    判断是否已经初始化过演示数据。
-    这里用 recipes 表是否有数据作为标记（也可以换成 users/ingredients）。
-    """
     row = conn.execute("SELECT COUNT(1) AS c FROM recipes").fetchone()
     return (row["c"] if row else 0) > 0
 
@@ -144,34 +140,32 @@ def seed_data(force: bool = False) -> None:
                 ),
             )
 
+        # Names follow recipes_data.py (鶏卵, 人参, 米 ...) because matching is by exact string,
+        # and units come from the choices on the pantry page. Last value: days until expiry.
         pantry_seed = [
-            # 易失商品 (1-3天内过期)
-            ("鸡蛋", 2, "个", (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%d")),
-            ("牛奶", 1, "盒", (datetime.now() + timedelta(days=3)).strftime("%Y-%m-%d")),
-            ("豆腐", 2, "块", (datetime.now() + timedelta(days=4)).strftime("%Y-%m-%d")),
-            ("番茄", 8, "个", (datetime.now() + timedelta(days=5)).strftime("%Y-%m-%d")),
-            ("牛肉", 1, "斤", (datetime.now() + timedelta(days=6)).strftime("%Y-%m-%d")),
-            # 中期食材 (7-15天)
-            ("菠菜", 3, "把", (datetime.now() + timedelta(days=15)).strftime("%Y-%m-%d")),
-            ("胡萝卜", 3, "个", (datetime.now() + timedelta(days=8)).strftime("%Y-%m-%d")),
-            ("土豆", 2, "个", (datetime.now() + timedelta(days=12)).strftime("%Y-%m-%d")),
-            ("洋葱", 5, "个", (datetime.now() + timedelta(days=20)).strftime("%Y-%m-%d")),
-            ("葱", 3, "斤", (datetime.now() + timedelta(days=18)).strftime("%Y-%m-%d")),
-            # 长期食材
-            ("盐", 1, "袋", (datetime.now() + timedelta(days=180)).strftime("%Y-%m-%d")),
-            ("油", 1, "斤", (datetime.now() + timedelta(days=60)).strftime("%Y-%m-%d")),
-            ("酱油", 1, "斤", (datetime.now() + timedelta(days=90)).strftime("%Y-%m-%d")),
-            ("砂糖", 1, "袋", (datetime.now() + timedelta(days=120)).strftime("%Y-%m-%d")),
-            ("小麦粉", 1, "袋", (datetime.now() + timedelta(days=100)).strftime("%Y-%m-%d")),
-            # 冷冻食品
-            ("冷冻鸡腿", 2, "袋", (datetime.now() + timedelta(days=45)).strftime("%Y-%m-%d")),
-            ("冷冻饺子", 1, "盒", (datetime.now() + timedelta(days=40)).strftime("%Y-%m-%d")),
-            # 饮料和其他
-            ("番茄酱", 1, "袋", (datetime.now() + timedelta(days=60)).strftime("%Y-%m-%d")),
-            ("面条", 3, "个", (datetime.now() + timedelta(days=9)).strftime("%Y-%m-%d")),
-            ("大米", 1, "袋", (datetime.now() + timedelta(days=25)).strftime("%Y-%m-%d")),
+            ("鶏卵", 2, "個", 2),
+            ("牛乳", 1, "本", 3),
+            ("豆腐", 2, "個", 4),
+            ("トマト", 8, "個", 5),
+            ("牛肉", 500, "g", 6),
+            ("人参", 3, "本", 8),
+            ("麺", 3, "袋", 9),
+            ("じゃがいも", 2, "個", 12),
+            ("ほうれん草", 3, "袋", 15),
+            ("ネギ", 3, "本", 18),
+            ("玉ねぎ", 5, "個", 20),
+            ("米", 1, "袋", 25),
+            ("冷凍餃子", 1, "箱", 40),
+            ("冷凍鶏もも肉", 2, "袋", 45),
+            ("サラダ油", 1, "本", 60),
+            ("ケチャップ", 1, "本", 60),
+            ("醤油", 1, "本", 90),
+            ("小麦粉", 1, "袋", 100),
+            ("砂糖", 1, "袋", 120),
+            ("塩", 1, "袋", 180),
         ]
-        for name, qty, unit, expiry_date in pantry_seed:
+        for name, qty, unit, days_left in pantry_seed:
+            expiry_date = (datetime.now() + timedelta(days=days_left)).strftime("%Y-%m-%d")
             conn.execute(
                 """
                 INSERT INTO pantry_items (user_id, name, quantity, unit, expiry_date)
@@ -229,7 +223,6 @@ def seed_data(force: bool = False) -> None:
         for recipe in global_recipes:
             _insert_recipe(conn, recipe)
 
-        # Add cooking history (demonstration data)
         cooking_history = [
             (demo_user_id, 1, (datetime.now() - timedelta(days=5)).strftime("%Y-%m-%d")),
             (demo_user_id, 2, (datetime.now() - timedelta(days=3)).strftime("%Y-%m-%d")),
@@ -251,7 +244,6 @@ def seed_data(force: bool = False) -> None:
                     (user_id, recipe_id, cooked_date),
                 )
 
-        # Add AI recognition history
         recognition_history = [
             (demo_user_id, (datetime.now() - timedelta(days=8)).isoformat(), 3),
             (demo_user_id, (datetime.now() - timedelta(days=6)).isoformat(), 2),
@@ -545,7 +537,6 @@ def fetch_cooking_log_count(user_id: int) -> int:
 
 
 def fetch_recently_used_recipes(user_id: int, limit: int = 20) -> List[Dict[str, Any]]:
-    """Efficiently fetch recently used recipes with all details."""
     with get_connection() as conn:
         rows = conn.execute(
             """

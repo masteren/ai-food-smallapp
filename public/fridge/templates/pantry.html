@@ -1,175 +1,122 @@
 {% extends "base.html" %}
-{% set title="所持食材 | AI Pantry OS" %}
+{% set title="在庫 | AI Pantry OS" %}
 {% set active="pantry" %}
-{% set header_title="所持食材" %}
-{% set header_subtitle="AI結果＋手動追加で在庫管理" %}
+{% set header_title="在庫" %}
+{% set units = ['個','本','枚','袋','箱','g','kg','ml','L','缶'] %}
 
 {% block content %}
   <div class="pagehead">
     <div>
-      <h2>所持食材リスト</h2>
-      <p>食材の追加・削除・登録日管理。AI認識結果をここに集約。</p>
+      <h2>在庫</h2>
+      <p>{{ items|length }} 件。うち {{ expiry_alert_count }} 件は期限まで7日以内です。</p>
     </div>
     <div class="smallrow">
-      <a class="btn" href="{{ url_for('vision') }}">AI認識に戻る</a>
-      <button class="btn primary" type="button" onclick="openAdd()">＋ 手動追加</button>
+      <a class="btn" href="{{ url_for('vision') }}">写真から登録</a>
+      <a class="btn" href="{{ url_for('recipes') }}">在庫に合うレシピ</a>
     </div>
   </div>
 
-  <div class="grid cols-3">
-    <div class="kpi-card">
-      <div class="row">
-        <div><span>合計</span><div class="u-mt8"><strong>{{ items|length }}</strong> <span class="u-muted">件</span></div></div>
-        <span class="dot green"></span>
-      </div>
-      <div class="bar"><i style="width:{{ (items|length * 10) % 100 }}%"></i></div>
-    </div>
-    <div class="kpi-card">
-      <div class="row">
-        <div><span>期限間近</span><div class="u-mt8"><strong>{{ expiry_alert_count }}</strong> <span class="u-muted">件</span></div></div>
-        <span class="dot red"></span>
-      </div>
-      <div class="bar"><i style="width:{{ (expiry_alert_count * 20) % 100 }}%"></i></div>
-    </div>
-    <div class="kpi-card">
-      <div class="row">
-        <div><span>追跡中</span><div class="u-mt8"><strong>{{ items|length }}</strong> <span class="u-muted">件</span></div></div>
-        <span class="dot amber"></span>
-      </div>
-      <div class="bar"><i style="width:{{ (items|length * 8) % 100 }}%"></i></div>
-    </div>
-  </div>
-
-  <div class="u-mt16 card">
+  <section class="card">
     <div class="card-h">
-      <h3>在庫一覧</h3>
-      <small>検索・ソートは後で実装可</small>
+      <h3>食材を追加</h3>
+      <small>同じ食材がすでにある場合は、数量を足します。</small>
     </div>
     <div class="card-b">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>食材</th>
-            <th>数量</th>
-            <th>単位</th>
-            <th>登録日</th>
-            <th class="right">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for item in items %}
-            <tr>
-              <td>
-                <form id="pantry-update-{{ item.id }}" action="/pantry/update/{{ item.id }}" method="post"></form>
-                <input form="pantry-update-{{ item.id }}" name="name" value="{{ item.name }}" />
-              </td>
-              <td>
-                <input form="pantry-update-{{ item.id }}" name="quantity" value="{{ item.quantity }}" style="width:84px; padding:8px 10px; border-radius:12px; border:1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.18)">
-              </td>
-              <td>
-                <select form="pantry-update-{{ item.id }}" name="unit" style="width:110px; padding:8px 10px; border-radius:12px; border:1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.18)">
-                  {% for u in ['個','本','枚','袋','箱','g','kg','ml','L','缶'] %}
-                    <option value="{{ u }}" {% if item.unit == u %}selected{% endif %}>{{ u }}</option>
-                  {% endfor %}
-                </select>
-              </td>
-              <td>
-                <input
-                  form="pantry-update-{{ item.id }}"
-                  type="date"
-                  name="expiry_date"
-                  value="{{ item.expiry_date or '' }}"
-                  style="width:150px; padding:8px 10px; border-radius:12px; border:1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.18)"
-                >
-              </td>
-              <td class="right">
-                <button class="btn small" form="pantry-update-{{ item.id }}" type="submit">更新</button>
-                <form method="post" action="{{ url_for('pantry_delete', item_id=item.id) }}" style="display:inline;">
-                  <button class="btn small danger" type="submit">削除</button>
-                </form>
-              </td>
-            </tr>
-          {% else %}
-            <tr>
-              <td class="muted" colspan="5">まだ在庫がありません。</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-
-      <div class="u-mt12 smallrow">
-        <a class="btn" href="{{ url_for('recipes') }}">この食材で作れるレシピ</a>
-        <a class="btn primary" href="{{ url_for('nutrition') }}">栄養スコアを見る</a>
-      </div>
-    </div>
-  </div>
-
-  <div class="u-mt16 card soft" id="addBox" style="display:none;">
-    <div class="card-h">
-      <h3>手動追加</h3>
-      <small>UI体験版</small>
-    </div>
-    <div class="card-b">
-      <form class="form" method="post" action="{{ url_for('pantry_add') }}">
-        <label>食材名</label>
-        <select name="name" required>
-          <option value="" disabled selected>食材を選択</option>
-          <option>鶏むね肉</option>
-          <option>鶏もも肉</option>
-          <option>豚肉</option>
-          <option>牛肉</option>
-          <option>卵</option>
-          <option>豆腐</option>
-          <option>納豆</option>
-          <option>牛乳</option>
-          <option>ヨーグルト</option>
-          <option>チーズ</option>
-          <option>ご飯</option>
-          <option>パン</option>
-          <option>うどん</option>
-          <option>パスタ</option>
-          <option>ブロッコリー</option>
-          <option>ほうれん草</option>
-          <option>トマト</option>
-          <option>玉ねぎ</option>
-          <option>にんじん</option>
-          <option>じゃがいも</option>
-          <option>きのこ</option>
-          <option>キャベツ</option>
-        </select>
-        <label>数量</label>
-        <input name="quantity" placeholder="例：2" required />
-        <label>単位</label>
-        <select name="unit" required>
-          <option value="" disabled selected>単位を選択</option>
-          <option>個</option>
-          <option>本</option>
-          <option>枚</option>
-          <option>袋</option>
-          <option>箱</option>
-          <option>g</option>
-          <option>kg</option>
-          <option>ml</option>
-          <option>L</option>
-          <option>缶</option>
-        </select>
-        <label>登録日</label>
-        <input type="date" name="expiry_date" />
-        <div class="smallrow">
-          <button class="btn primary" type="submit">追加</button>
-          <button class="btn" type="button" onclick="closeAdd()">閉じる</button>
-        </div>
+      <form class="form form-row" method="post" action="{{ url_for('pantry_add') }}">
+        <label>食材名
+          <select name="name" required>
+            <option value="" disabled selected>選択してください</option>
+            <option>鶏むね肉</option>
+            <option>鶏もも肉</option>
+            <option>豚肉</option>
+            <option>牛肉</option>
+            <option>卵</option>
+            <option>豆腐</option>
+            <option>納豆</option>
+            <option>牛乳</option>
+            <option>ヨーグルト</option>
+            <option>チーズ</option>
+            <option>ご飯</option>
+            <option>パン</option>
+            <option>うどん</option>
+            <option>パスタ</option>
+            <option>ブロッコリー</option>
+            <option>ほうれん草</option>
+            <option>トマト</option>
+            <option>玉ねぎ</option>
+            <option>にんじん</option>
+            <option>じゃがいも</option>
+            <option>きのこ</option>
+            <option>キャベツ</option>
+          </select>
+        </label>
+        <label>数量
+          <input name="quantity" inputmode="numeric" placeholder="2" required />
+        </label>
+        <label>単位
+          <select name="unit" required>
+            <option value="" disabled selected>選択してください</option>
+            {% for u in units %}
+              <option>{{ u }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>期限
+          <input type="date" name="expiry_date" />
+        </label>
+        <button class="btn primary" type="submit">追加する</button>
       </form>
     </div>
-  </div>
-{% endblock %}
+  </section>
 
-{% block scripts %}
-<script>
-  function openAdd(){
-    document.getElementById('addBox').style.display='block';
-    window.scrollTo({top: document.body.scrollHeight, behavior:'smooth'});
-  }
-  function closeAdd(){ document.getElementById('addBox').style.display='none'; }
-</script>
+  <section class="card u-mt16">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>食材</th>
+          <th>数量</th>
+          <th>単位</th>
+          <th>期限</th>
+          <th class="right">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+          <tr>
+            <td>
+              <form id="pantry-update-{{ item.id }}" action="{{ url_for('pantry_update', item_id=item.id) }}" method="post"></form>
+              <input form="pantry-update-{{ item.id }}" name="name" value="{{ item.name }}" aria-label="食材名" />
+            </td>
+            <td>
+              <input class="w-num" form="pantry-update-{{ item.id }}" name="quantity" value="{{ item.quantity }}" inputmode="numeric" aria-label="数量" />
+            </td>
+            <td>
+              <select class="w-unit" form="pantry-update-{{ item.id }}" name="unit" aria-label="単位">
+                {# AI 認識で登録した食材は、選択肢にない単位（丁・パックなど）を持つことがある。 #}
+                {% if item.unit not in units %}
+                  <option value="{{ item.unit }}" selected>{{ item.unit }}</option>
+                {% endif %}
+                {% for u in units %}
+                  <option value="{{ u }}" {% if item.unit == u %}selected{% endif %}>{{ u }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td>
+              <input class="w-date" form="pantry-update-{{ item.id }}" type="date" name="expiry_date" value="{{ item.expiry_date or '' }}" aria-label="期限" />
+            </td>
+            <td class="right">
+              <button class="btn small" form="pantry-update-{{ item.id }}" type="submit">変更する</button>
+              <form method="post" action="{{ url_for('pantry_delete', item_id=item.id) }}">
+                <button class="btn small danger" type="submit">削除</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr>
+            <td class="muted" colspan="5">在庫がありません。上のフォームか「写真から登録」で追加してください。</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
 {% endblock %}

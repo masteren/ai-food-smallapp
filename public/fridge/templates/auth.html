@@ -1,88 +1,67 @@
 {% extends "base.html" %}
 {% set title="ログイン | AI Pantry OS" %}
 {% set header_title="ログイン" %}
-{% set header_subtitle="アカウントでログイン" %}
 
 {% block content %}
-  <div class="auth-wrap">
-    <div class="auth-card">
-      <div class="auth-left">
-        <div class="brand">
-          <img class="logo" src="{{ url_for('static', filename='big_logo.png') }}" alt="AI Pantry OS">
-          <div>
-            <h1>AI Pantry OS</h1>
-            <small>食材認識・栄養最適化サポート</small>
-          </div>
-        </div>
+  <div class="auth-card">
+    <div class="auth-left">
+      <h2>このアプリでできること</h2>
+      <ol>
+        <li>冷蔵庫や買い物袋の写真を1枚送ると、写っている食材の名前・数量・単位を表にします。</li>
+        <li>内容を直して在庫に追加します。期限まで7日以内の食材は「通知」に出ます。</li>
+        <li>在庫に合う順にレシピを並べます。作った料理を記録すると、その日の栄養スコアが出ます。</li>
+      </ol>
+      <p class="helper">デモ用アカウント: <kbd>demo</kbd> / <kbd>PantryDemo!2026</kbd></p>
+      {% if demo_only %}
+        <p class="helper u-mb0">この公開デモは OpenAI API を呼びません。認識できるのは、結果を保存済みのサンプル画像だけです。</p>
+      {% endif %}
+    </div>
 
-        <div class="u-mt16 hero" style="box-shadow:none;">
-          <h2 style="font-size:20px;">写真だけで、食生活を管理。</h2>
-          <p class="u-mb0">
-            AIで食材を自動抽出し、料理提案と栄養スコアを提示。
-            留学生・一人暮らし向けに、時短と健康を両立。
-          </p>
-          <div class="u-mt12 helper">
-            体験用ログイン情報: <kbd>demo</kbd> / <kbd>PantryDemo!2026</kbd>
-          </div>
-        </div>
+    <div class="auth-right">
+      <h2>ログイン</h2>
+      {% if error %}
+        <p class="notice is-error" role="alert">{{ error }}</p>
+      {% endif %}
 
-        <div class="u-mt16 side-card" style="margin:0;">
-          <div class="kpi">
-            <strong>主要機能</strong><span>AI認識 → リスト → レシピ → 栄養</span>
-          </div>
-          <p>この画面はUI体験版です。認証は体験用アカウントに対応しています。</p>
-        </div>
-      </div>
-
-      <div class="auth-right">
-        <h2 style="margin:0; font-size:20px;">ログイン</h2>
-        <p class="helper">アカウントでログインして続行。</p>
-        {% if error %}
-          <p class="helper">{{ error }}</p>
-        {% endif %}
-
-        <form class="form" method="post" action="/login" autocomplete="off">
-          <label>ユーザー名</label>
-          <input name="login_username" placeholder="ユーザー名" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly');" required />
-          <label>パスワード</label>
-          <input id="login_password" name="login_password" type="password" placeholder="••••••••" autocomplete="current-password" readonly onfocus="this.removeAttribute('readonly');" required />
+      <form class="form" method="post" action="{{ url_for('login') }}" autocomplete="off">
+        <label for="login_username">ユーザー名</label>
+        <input id="login_username" name="login_username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly');" required />
+        <label for="login_password">パスワード</label>
+        <input id="login_password" name="login_password" type="password" autocomplete="current-password" readonly onfocus="this.removeAttribute('readonly');" required />
+        <div class="auth-options">
           <label class="checkline">
-            <input id="toggle_login_password" type="checkbox" style="width:auto;">
-            <span class="helper">パスワードを表示</span>
+            <input id="toggle_login_password" type="checkbox">
+            <span>パスワードを表示する</span>
           </label>
-          <div class="auth-options">
-            <label class="checkline">
-              <input type="checkbox" style="width:auto;"> <span class="helper">ログイン状態を保持</span>
-            </label>
-            <a class="auth-link" href="{{ url_for('forgot_password') }}">パスワードを忘れた</a>
-          </div>
-          <button class="btn primary block" type="submit">ログイン</button>
-        </form>
+          <a class="auth-link" href="{{ url_for('forgot_password') }}">パスワードをお忘れの方</a>
+        </div>
+        <button class="btn primary block" type="submit">ログイン</button>
+      </form>
 
-        <div class="hr"></div>
+      <div class="hr"></div>
 
-        <h2 style="margin:0; font-size:20px;">新規登録</h2>
-        <p class="helper">体験用に簡易登録できます。</p>
-        <form class="form" method="post" action="/register" autocomplete="on">
-          <label>ユーザー名</label>
-          <input name="username" placeholder="new-user" autocomplete="username" required />
-          <label>パスワード</label>
-          <input id="register_password" name="password" type="password" placeholder="10文字以上（英大/英小/数字/記号）" autocomplete="new-password" required />
-          <label class="checkline">
-            <input id="toggle_register_password" type="checkbox" style="width:auto;">
-            <span class="helper">パスワードを表示</span>
-          </label>
-          <button class="btn block" type="submit">登録する</button>
-        </form>
-      </div>
+      <h2>新規登録</h2>
+      <form class="form" method="post" action="{{ url_for('register') }}" autocomplete="on">
+        <label for="register_username">ユーザー名</label>
+        <input id="register_username" name="username" autocomplete="username" required />
+        <label for="register_password">パスワード（10文字以上。英大文字・英小文字・数字・記号をすべて含む）</label>
+        <input id="register_password" name="password" type="password" autocomplete="new-password" required />
+        <label class="checkline">
+          <input id="toggle_register_password" type="checkbox">
+          <span>パスワードを表示する</span>
+        </label>
+        <button class="btn block" type="submit">登録する</button>
+      </form>
     </div>
   </div>
+{% endblock %}
+
+{% block scripts %}
   <script>
     (function () {
       const bindToggle = (toggleId, inputId) => {
         const toggle = document.getElementById(toggleId);
         const input = document.getElementById(inputId);
-        if (!toggle || !input) return;
         toggle.addEventListener("change", function () {
           input.type = this.checked ? "text" : "password";
         });

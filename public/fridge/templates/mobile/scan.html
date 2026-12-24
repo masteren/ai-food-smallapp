@@ -1,56 +1,31 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mobile Scan | AI Pantry OS</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=mobile_asset_v) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css', v=mobile_asset_v) }}">
-</head>
-<body class="page mobile-page">
-  <main class="mobile-shell">
-    <header class="mobile-topbar">
-      <div class="brand">
-        <img class="logo" src="{{ url_for('static', filename='big_logo.png') }}" alt="AI Pantry OS">
-        <div>
-          <h1>AI Pantry OS</h1>
-          <small>Mobile Vision Scan</small>
-        </div>
-      </div>
-      <div class="mobile-top-actions">
-        <form method="post" action="{{ url_for('mobile_logout') }}">
-          <button class="btn small" type="submit">ログアウト</button>
-        </form>
-      </div>
-    </header>
-    {% set mobile_active = 'scan' %}
-    {% include "mobile/_nav.html" %}
+{% extends "mobile/base.html" %}
+{% block title %}AI認識{% endblock %}
 
+{% block content %}
     <section class="card mobile-card">
       <div class="card-h">
-        <h3>AI 認識</h3>
-        <small>アップロード / 撮影</small>
+        <h3>写真から登録</h3>
       </div>
       <div class="card-b">
         <div class="form">
-          <label>写真を撮る／画像を選択</label>
+          <label for="mobileImageInput">写真を撮る／画像を選ぶ</label>
           <input id="mobileImageInput" type="file" accept="image/*" capture="environment" />
-          <button id="mobileSampleToggleBtn" class="btn block" type="button">サンプル画像を使用</button>
+          <button id="mobileSampleToggleBtn" class="btn block" type="button">サンプル画像を使う</button>
           <div id="mobileSampleList" class="mobile-sample-list is-hidden"></div>
           <div id="mobilePreview" class="mobile-preview" aria-live="polite">
-            <span class="helper">画像プレビューがここに表示されます。</span>
+            <span class="helper">選んだ画像をここに表示します。</span>
           </div>
           <div class="mobile-actions">
-            <button id="mobileScanBtn" class="btn primary block" type="button">AI認識</button>
-            <button id="mobileSaveBtn" class="btn block" type="button">認識結果を在庫へ追加</button>
+            <button id="mobileScanBtn" class="btn primary block" type="button">認識する</button>
+            <button id="mobileSaveBtn" class="btn block" type="button">結果を在庫に追加する</button>
           </div>
           <div class="mobile-status" aria-live="polite">
-            <span id="mobileStatusText" class="helper">待機中</span>
-            <span id="mobileStatusBadge" class="mobile-badge is-hidden">Live</span>
+            <span id="mobileStatusText" class="helper">画像を選んでください。</span>
+            <span id="mobileStatusBadge" class="mobile-badge is-hidden"></span>
           </div>
           <div id="mobileErrorText" class="mobile-alert is-hidden" role="alert"></div>
           {% if demo_only %}
-          <div class="helper">デモ版ではサンプル画像で AI 認識をお試しいただけます。</div>
+            <div class="helper">この公開デモは OpenAI API を呼びません。認識できるのはサンプル画像だけです。</div>
           {% endif %}
         </div>
       </div>
@@ -59,7 +34,6 @@
     <section class="card mobile-card">
       <div class="card-h">
         <h3>認識結果</h3>
-        <small>食材一覧</small>
       </div>
       <div class="card-b">
         <ul id="mobileResultList" class="mobile-results">
@@ -67,11 +41,11 @@
         </ul>
       </div>
     </section>
-  </main>
+{% endblock %}
 
+{% block scripts %}
   <script>
     window.mobileDemoCatalog = {{ (demo_catalog or [])|tojson }};
   </script>
   <script src="{{ url_for('static', filename='mobile_scan.js', v=mobile_asset_v) }}"></script>
-</body>
-</html>
+{% endblock %}

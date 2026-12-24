@@ -7,8 +7,9 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
-from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from db import (
@@ -27,13 +28,13 @@ from db import (
     get_user_by_id,
     get_user_by_username,
     init_db,
-    seed_data,
     search_recipes,
     upsert_pantry_item,
     update_pantry_item,
     update_recipe,
     delete_pantry_item,
 )
+from services.ingredient_names import available, canonical
 from services.openai_vision import (
     MissingAPIKeyError,
     NonJsonResponseError,
@@ -66,7 +67,33 @@ _demo_cache_hits: Dict[str, Tuple[float, bool]] = {}
 
 with app.app_context():
     init_db()
-  #  seed_data()
+
+
+@app.before_request
+def reject_cross_site_writes():
+    # CSRF guard without tokens: the Android app calls the same endpoints with only the
+    # session cookie, so a token check would lock it out. Browsers label every cross-site
+    # POST with Sec-Fetch-Site or Origin; clients that send neither (the Android app, curl)
+    # are let through.
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+
+    fetch_site = request.headers.get("Sec-Fetch-Site")
+    origin = request.headers.get("Origin")
+    if fetch_site:
+        allowed = fetch_site in ("same-origin", "none")
+    elif origin:
+        # Behind nginx the Host header may be the upstream address, so accept the forwarded one too.
+        own_hosts = {request.host, request.headers.get("X-Forwarded-Host")}
+        allowed = urlsplit(origin).netloc in own_hosts
+    else:
+        allowed = True
+
+    if allowed:
+        return None
+    if request.path.startswith("/api/"):
+        return jsonify({"ok": False, "error": "cross_site_request"}), 403
+    abort(403)
 
 
 def login_required(view):
@@ -168,8 +195,7 @@ def _recipe_level_stars(ingredients: List[Dict[str, object]], steps: List[str]) 
     return "★★★"
 
 
-def _ingredient_note(name: str, unit: str, quantity: object) -> str:
-    unit = _unit_to_japanese(unit)
+def _ingredient_note(name: str) -> str:
     notes = {
         "鶏肉": "筋や余分な脂を落とすと仕上がりが軽い。",
         "鶏もも肉": "一口大に切ると火入れが均一になる。",
@@ -194,24 +220,7 @@ def _ingredient_note(name: str, unit: str, quantity: object) -> str:
         "米": "炊きたてより少し冷ましたご飯が扱いやすい。",
         "米飯": "炊きたてより少し冷ましたご飯が扱いやすい。",
     }
-    trimmed_name = name.strip()
-    if trimmed_name in notes:
-        return notes[trimmed_name]
-
-    if unit == "g":
-        return "下味を先につけると味が入りやすい。"
-    if unit in ("個", "枚"):
-        return "使う直前に準備すると風味を保ちやすい。"
-    if unit in ("ml", "cc"):
-        return "少しずつ加えて濃さを調整。"
-
-    try:
-        amount = float(quantity)
-    except (TypeError, ValueError):
-        amount = 0.0
-    if amount >= 300:
-        return "加熱ムラを避けるため数回に分けて調理。"
-    return "お好みで量を微調整してOK。"
+    return notes.get(name.strip(), "")
 
 
 def _unit_to_japanese(unit: str) -> str:
@@ -237,47 +246,26 @@ def _enrich_ingredients_with_notes(ingredients: List[Dict[str, object]]) -> List
         if not isinstance(item, dict):
             continue
         ingredient = dict(item)
-        existing_note = str(ingredient.get("note", "")).strip()
         name = str(ingredient.get("name", "")).strip()
-        unit = _unit_to_japanese(str(ingredient.get("unit", "")).strip())
-        ingredient["unit"] = unit
-        if existing_note:
-            ingredient["note"] = existing_note
-        else:
-            ingredient["note"] = _ingredient_note(name, unit, ingredient.get("quantity"))
+        ingredient["unit"] = _unit_to_japanese(str(ingredient.get("unit", "")).strip())
+        ingredient["note"] = str(ingredient.get("note") or "").strip() or _ingredient_note(name)
         enriched.append(ingredient)
     return enriched
 
 
-def _recipe_edit_form_from_data(
-    recipe: Dict[str, object],
-    ingredients: List[Dict[str, object]],
-    steps: List[str],
-    nutrition: Dict[str, object],
-) -> Dict[str, str]:
+def _recipe_edit_form(ingredients: List[Dict[str, object]], steps: List[str]) -> Dict[str, str]:
     ingredient_lines: List[str] = []
     for ing in ingredients:
-        name = str(ing.get("name", "")).strip()
-        quantity = str(ing.get("quantity", "")).strip()
-        unit = str(ing.get("unit", "")).strip()
-        note = str(ing.get("note", "") or "").strip()
-        if not (name or quantity or unit or note):
+        parts = [str(ing.get(key, "")).strip() for key in ("name", "quantity", "unit", "note")]
+        if not any(parts):
             continue
-        parts = [name, quantity, unit]
-        if note:
-            parts.append(note)
+        if not parts[-1]:
+            parts.pop()
         ingredient_lines.append(" | ".join(parts))
 
     return {
-        "title": str(recipe.get("title", "") or ""),
-        "description": str(recipe.get("description", "") or ""),
         "ingredients_text": "\n".join(ingredient_lines),
-        "steps_text": "\n".join(str(s) for s in steps if str(s).strip()),
-        "nutrition_kcal": str(nutrition.get("kcal", "") or ""),
-        "nutrition_protein": str(nutrition.get("protein", "") or ""),
-        "nutrition_fat": str(nutrition.get("fat", "") or ""),
-        "nutrition_carb": str(nutrition.get("carb", "") or ""),
-        "nutrition_veg_score": str(nutrition.get("veg_score", "") or ""),
+        "steps_text": "\n".join(step for step in steps if step.strip()),
     }
 
 
@@ -314,17 +302,27 @@ def _parse_recipe_steps_text(text: str) -> List[str]:
     return steps
 
 
-def _parse_nutrition_number(label: str, raw_value: str) -> float:
-    value = (raw_value or "").strip()
-    if not value:
-        raise ValueError(f"{label}を入力してください。")
+def _save_recipe_edit(recipe: Dict[str, object]) -> Tuple[Dict[str, str], str]:
+    """Save the submitted ingredients and steps. Returns (form values, error message or "")."""
+    form_values = {
+        "ingredients_text": request.form.get("ingredients_text", "").strip(),
+        "steps_text": request.form.get("steps_text", "").strip(),
+    }
     try:
-        number = float(value)
+        ingredients = _parse_recipe_ingredients_text(form_values["ingredients_text"])
+        steps = _parse_recipe_steps_text(form_values["steps_text"])
     except ValueError as exc:
-        raise ValueError(f"{label}は数値で入力してください。") from exc
-    if number < 0:
-        raise ValueError(f"{label}は0以上で入力してください。")
-    return int(number) if number.is_integer() else number
+        return form_values, str(exc)
+
+    update_recipe(
+        recipe["id"],
+        recipe["title"],
+        recipe["description"],
+        json.dumps(steps, ensure_ascii=False),
+        json.dumps(ingredients, ensure_ascii=False),
+        recipe["nutrition_json"],
+    )
+    return form_values, ""
 
 
 def _build_recipe_detail_context(
@@ -341,11 +339,11 @@ def _build_recipe_detail_context(
 
     user_id = session["user_id"]
     pantry_items = fetch_pantry_items(user_id)
-    pantry_names = {item["name"] for item in pantry_items}
+    pantry_names = available(item["name"] for item in pantry_items)
 
     raw_ingredients = json.loads(recipe["ingredients_json"])
     ingredients = _enrich_ingredients_with_notes(raw_ingredients)
-    matched_ingredients = [ing for ing in ingredients if ing["name"] in pantry_names]
+    matched_ingredients = [ing for ing in ingredients if canonical(ing["name"]) in pantry_names]
     match_rate = int((len(matched_ingredients) / len(ingredients) * 100) if ingredients else 0)
 
     raw_steps = json.loads(recipe["steps_json"])
@@ -357,7 +355,7 @@ def _build_recipe_detail_context(
         nutrition_data = {}
 
     if edit_form is None:
-        edit_form = _recipe_edit_form_from_data(recipe, ingredients, steps, nutrition_data)
+        edit_form = _recipe_edit_form(ingredients, steps)
 
     return {
         "recipe": recipe,
@@ -399,7 +397,7 @@ def _build_ranked_recipes(
     selected_view: str = "",
 ) -> List[Dict[str, object]]:
     pantry_items = fetch_pantry_items(user_id)
-    pantry_names = {item["name"] for item in pantry_items}
+    pantry_names = available(item["name"] for item in pantry_items)
     recipes_data: List[Dict[str, object]] = []
 
     for recipe in fetch_recipes_with_ingredients():
@@ -411,7 +409,7 @@ def _build_ranked_recipes(
         if not required:
             required = ingredients
         required_names = {ing["name"] for ing in required}
-        matched_required = [ing for ing in required if ing["name"] in pantry_names]
+        matched_required = [ing for ing in required if canonical(ing["name"]) in pantry_names]
 
         total_required = max(1, len(required_names))
         match_rate = len(matched_required) / total_required
@@ -632,7 +630,6 @@ def inject_demo_only():
 
 @app.context_processor
 def inject_alert_count():
-    """Inject alert count into all templates."""
     user_id = session.get("user_id")
     alert_count = 0
     stats_ingredients = 0
@@ -658,7 +655,6 @@ def inject_alert_count():
     return dict(
         alert_count=alert_count,
         stats_ingredients=stats_ingredients,
-        ingredient_note=_ingredient_note,
         asset_v=asset_v,
         mobile_asset_v=mobile_asset_v,
     )
@@ -674,85 +670,34 @@ def start():
 @app.get("/home")
 @login_required
 def home():
-    # Get overview stats for home page
-    user_id = session.get("user_id")
+    user_id = session["user_id"]
+    pantry_items = fetch_pantry_items(user_id)
+    pantry_names = available(item["name"] for item in pantry_items)
 
-    pantry_count = 0
-    expiry_alert_count = 0
-    recipe_count = 0
-    avg_protein = 0
-    home_recommendations = []
+    recipes_data = fetch_recipes()
+    recipe_count = sum(
+        1
+        for recipe in recipes_data
+        if any(canonical(ing["name"]) in pantry_names for ing in json.loads(recipe["ingredients_json"]))
+    )
 
-    if user_id:
-        # Get stats only if user is logged in
-        pantry_items = fetch_pantry_items(user_id)
-        pantry_count = len(pantry_items)
-
-        expiry_alerts = fetch_expiry_alerts(user_id)
-        expiry_alert_count = len(expiry_alerts)
-
-        recipes_data = fetch_recipes()
-        recipes_by_title = {str(recipe.get("title", "")): recipe for recipe in recipes_data}
-        pantry_names = {item["name"] for item in pantry_items}
-        recipe_count = sum(1 for recipe in recipes_data
-                          if any(ing["name"] in pantry_names
-                                for ing in json.loads(recipe["ingredients_json"])))
-
-        # Keep homepage labels stable when available, but gracefully fallback
-        # to existing recipes in the current dataset so the section never goes empty.
-        preferred_items = [
-            {"title": "鶏むね肉の塩レモン", "minutes": "15分", "difficulty": "★☆☆"},
-            {"title": "卵と野菜のスープ", "minutes": "10分", "difficulty": "★☆☆"},
-            {"title": "ツナ豆腐ボウル", "minutes": "7分", "difficulty": "★☆☆"},
-        ]
-        for item in preferred_items:
-            recipe = recipes_by_title.get(item["title"])
-            if not recipe:
-                continue
-            home_recommendations.append(
-                {
-                    "id": recipe["id"],
-                    "title": item["title"],
-                    "minutes": item["minutes"],
-                    "difficulty": item["difficulty"],
-                }
-            )
-
-        if not home_recommendations:
-            fallback_minutes = ["15分", "10分", "7分"]
-            for idx, recipe in enumerate(recipes_data[:3]):
-                home_recommendations.append(
-                    {
-                        "id": recipe["id"],
-                        "title": str(recipe.get("title", "")),
-                        "minutes": fallback_minutes[idx] if idx < len(fallback_minutes) else "10分",
-                        "difficulty": "★☆☆",
-                    }
-                )
-
-        # Calculate average protein for the week
-        labels = _current_week_monday_to_sunday()
-
-        logs = fetch_cooking_logs_range(user_id, labels[0], labels[-1])
-        recipes_map = {recipe["id"]: recipe for recipe in recipes_data}
-
-        total_protein = 0
-        for log in logs:
-            recipe = recipes_map.get(log["recipe_id"])
-            if recipe:
-                nutrition = json.loads(recipe["nutrition_json"])
-                total_protein += nutrition.get("protein", 0)
-
-        avg_protein = int(total_protein / 7) if total_protein > 0 else 0
+    week = _current_week_monday_to_sunday()
+    protein_by_recipe = {
+        recipe["id"]: json.loads(recipe["nutrition_json"]).get("protein", 0) for recipe in recipes_data
+    }
+    week_protein = sum(
+        protein_by_recipe.get(log["recipe_id"], 0)
+        for log in fetch_cooking_logs_range(user_id, week[0], week[-1])
+    )
 
     return render_template(
         "home.html",
         user=current_user(),
-        pantry_count=pantry_count,
-        expiry_alert_count=expiry_alert_count,
+        pantry_count=len(pantry_items),
+        expiry_alerts=fetch_expiry_alerts(user_id),
         recipe_count=recipe_count,
-        avg_protein=avg_protein,
-        home_recommendations=home_recommendations,
+        avg_protein=int(week_protein / 7),
+        home_recommendations=_build_ranked_recipes(user_id)[:3],
     )
 
 
@@ -775,7 +720,7 @@ def register():
         return render_template("auth.html", error="ユーザー名とパスワードを入力してください")
 
     if get_user_by_username(username):
-        return render_template("auth.html", error="ユーザー名は既に使われています")
+        return render_template("auth.html", error="このユーザー名は既に使われています")
 
     if not _is_strong_password(password):
         return render_template(
@@ -789,14 +734,23 @@ def register():
     return redirect(url_for("dashboard"))
 
 
-@app.post("/login")
-def login():
+def _user_from_login_form() -> Optional[Dict[str, object]]:
     username = request.form.get("login_username", request.form.get("username", "")).strip()
     password = request.form.get("login_password", request.form.get("password", "")).strip()
-
     user = get_user_by_username(username)
-    if not user or not check_password_hash(user["password_hash"], password):
-        return render_template("auth.html", error="ログインに失敗しました")
+    if user and check_password_hash(user["password_hash"], password):
+        return user
+    return None
+
+
+LOGIN_FAILED_MESSAGE = "ユーザー名またはパスワードが違います"
+
+
+@app.post("/login")
+def login():
+    user = _user_from_login_form()
+    if not user:
+        return render_template("auth.html", error=LOGIN_FAILED_MESSAGE)
 
     session["user_id"] = user["id"]
     return redirect(url_for("dashboard"))
@@ -823,12 +777,9 @@ def mobile_login():
 
 @app.post("/m/login")
 def mobile_login_post():
-    username = request.form.get("login_username", request.form.get("username", "")).strip()
-    password = request.form.get("login_password", request.form.get("password", "")).strip()
-
-    user = get_user_by_username(username)
-    if not user or not check_password_hash(user["password_hash"], password):
-        return render_template("mobile/login.html", error="ログインに失敗しました")
+    user = _user_from_login_form()
+    if not user:
+        return render_template("mobile/login.html", error=LOGIN_FAILED_MESSAGE)
 
     session["user_id"] = user["id"]
     return redirect(url_for("mobile_home"))
@@ -880,22 +831,25 @@ def mobile_logout():
 @app.get("/m/home")
 @mobile_login_required
 def mobile_home():
-    demo_catalog = _build_demo_catalog()
-    return render_template("mobile/scan.html", user=current_user(), demo_catalog=demo_catalog)
+    return mobile_scan()
 
 
 @app.get("/m/scan")
 @mobile_login_required
 def mobile_scan():
-    demo_catalog = _build_demo_catalog()
-    return render_template("mobile/scan.html", user=current_user(), demo_catalog=demo_catalog)
+    return render_template(
+        "mobile/scan.html",
+        user=current_user(),
+        mobile_active="scan",
+        demo_catalog=_build_demo_catalog(),
+    )
 
 
 @app.get("/m/pantry")
 @mobile_login_required
 def mobile_pantry():
     items = fetch_pantry_items(session["user_id"])
-    return render_template("mobile/pantry.html", user=current_user(), items=items)
+    return render_template("mobile/pantry.html", user=current_user(), mobile_active="pantry", items=items)
 
 
 @app.post("/m/pantry/add")
@@ -1007,37 +961,14 @@ def mobile_recipe_edit(recipe_id: int):
     if not recipe:
         return redirect(url_for("mobile_recipes"))
 
-    form_values = {
-        "ingredients_text": request.form.get("ingredients_text", "").strip(),
-        "steps_text": request.form.get("steps_text", "").strip(),
-    }
-
-    try:
-        ingredients = _parse_recipe_ingredients_text(form_values["ingredients_text"])
-        steps = _parse_recipe_steps_text(form_values["steps_text"])
-        title = str(recipe.get("title", "") or "")
-        description = str(recipe.get("description", "") or "")
-        nutrition_json = recipe.get("nutrition_json", "{}")
-        if not isinstance(nutrition_json, str):
-            nutrition_json = json.dumps(nutrition_json, ensure_ascii=False)
-
-        update_recipe(
-            recipe_id,
-            title,
-            description,
-            json.dumps(steps, ensure_ascii=False),
-            json.dumps(ingredients, ensure_ascii=False),
-            nutrition_json,
-        )
-    except ValueError as exc:
+    form_values, error = _save_recipe_edit(recipe)
+    if error:
         context = _build_recipe_detail_context(
             recipe_id,
             edit_mode=True,
-            edit_error=str(exc),
+            edit_error=error,
             edit_form=form_values,
         )
-        if not context:
-            return redirect(url_for("mobile_recipes"))
         context["mobile_active"] = "recipes"
         return render_template("mobile/recipe_detail.html", **context)
 
@@ -1083,14 +1014,11 @@ def _mock_recognize(filename: str) -> List[Dict[str, str]]:
     if not matches:
         matches = random.sample(pool, random.randint(3, 6))
 
-    results = []
-    for item in matches:
-        results.append({
-            "name": item,
-            "quantity": random.randint(1, 3),
-            "unit": "個" if item in ["卵", "トマト"] else "枚" if item == "鶏むね肉" else "株" if item == "ブロッコリー" else "本" if item == "牛乳" else "杯" if item == "ご飯" else "丁" if item == "豆腐" else "個",
-        })
-    return results
+    units = {"鶏むね肉": "枚", "ブロッコリー": "株", "牛乳": "本", "ご飯": "杯", "豆腐": "丁"}
+    return [
+        {"name": item, "quantity": random.randint(1, 3), "unit": units.get(item, "個")}
+        for item in matches
+    ]
 
 
 @app.get("/recognize")
@@ -1225,7 +1153,7 @@ def api_recognize():
     mime_type = file.mimetype or "image/jpeg"
     try:
         ingredients = recognize_ingredients_from_bytes(image_bytes, mime_type)
-    except MissingAPIKeyError as exc:
+    except MissingAPIKeyError:
         mock_items = _mock_recognize(file.filename or "")
         return jsonify(
             {
@@ -1237,8 +1165,6 @@ def api_recognize():
         )
     except VisionTimeoutError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 504
-    except NonJsonResponseError as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 502
     except OpenAIVisionError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 502
     except Exception:
@@ -1315,53 +1241,32 @@ def vision_ingredients():
     if DEMO_ONLY and cached_ingredients is None:
         return jsonify({"error": "demo_only"}), 403
 
-    if prefer_cache and cached_ingredients is not None:
+    def cached_response(fallback: bool = False):
         add_recognition_log(user_id, datetime.now().isoformat(), len(cached_ingredients))
         response = jsonify({"ingredients": cached_ingredients})
         response.headers["X-Cache-Status"] = "Cached"
+        if fallback:
+            response.headers["X-Cache-Fallback"] = "1"
         return response
+
+    if prefer_cache and cached_ingredients is not None:
+        return cached_response()
 
     try:
         ingredients = recognize_ingredients_from_bytes(image_bytes, mime_type)
-    except MissingAPIKeyError as exc:
+    except Exception as exc:
+        # Whatever went wrong, an earlier result for the same image is better than an error.
         if cached_ingredients is not None:
-            add_recognition_log(user_id, datetime.now().isoformat(), len(cached_ingredients))
-            response = jsonify({"ingredients": cached_ingredients})
-            response.headers["X-Cache-Status"] = "Cached"
-            response.headers["X-Cache-Fallback"] = "1"
-            return response
-        return jsonify({"error": "missing_api_key", "detail": str(exc)}), 500
-    except VisionTimeoutError as exc:
-        if cached_ingredients is not None:
-            add_recognition_log(user_id, datetime.now().isoformat(), len(cached_ingredients))
-            response = jsonify({"ingredients": cached_ingredients})
-            response.headers["X-Cache-Status"] = "Cached"
-            response.headers["X-Cache-Fallback"] = "1"
-            return response
-        return jsonify({"error": "timeout", "detail": str(exc)}), 504
-    except NonJsonResponseError as exc:
-        if cached_ingredients is not None:
-            add_recognition_log(user_id, datetime.now().isoformat(), len(cached_ingredients))
-            response = jsonify({"ingredients": cached_ingredients})
-            response.headers["X-Cache-Status"] = "Cached"
-            response.headers["X-Cache-Fallback"] = "1"
-            return response
-        return jsonify({"error": "non_json_response", "detail": str(exc)}), 502
-    except OpenAIVisionError as exc:
-        if cached_ingredients is not None:
-            add_recognition_log(user_id, datetime.now().isoformat(), len(cached_ingredients))
-            response = jsonify({"ingredients": cached_ingredients})
-            response.headers["X-Cache-Status"] = "Cached"
-            response.headers["X-Cache-Fallback"] = "1"
-            return response
-        return jsonify({"error": "vision_error", "detail": str(exc)}), 502
-    except Exception:
-        if cached_ingredients is not None:
-            add_recognition_log(user_id, datetime.now().isoformat(), len(cached_ingredients))
-            response = jsonify({"ingredients": cached_ingredients})
-            response.headers["X-Cache-Status"] = "Cached"
-            response.headers["X-Cache-Fallback"] = "1"
-            return response
+            return cached_response(fallback=True)
+        # Subclasses first: the first three all derive from OpenAIVisionError.
+        for exc_type, code, status in (
+            (MissingAPIKeyError, "missing_api_key", 500),
+            (VisionTimeoutError, "timeout", 504),
+            (NonJsonResponseError, "non_json_response", 502),
+            (OpenAIVisionError, "vision_error", 502),
+        ):
+            if isinstance(exc, exc_type):
+                return jsonify({"error": code, "detail": str(exc)}), status
         return jsonify({"error": "unknown_error"}), 500
 
     if ingredients:
@@ -1471,7 +1376,6 @@ def search():
 @app.get("/recently_used")
 @login_required
 def recently_used():
-    """Display recently used recipes efficiently."""
     recipes_data = _build_recently_used_data(session["user_id"], limit=50)
     return render_template(
         "recently_used.html",
@@ -1500,37 +1404,14 @@ def recipe_edit(recipe_id: int):
     if not recipe:
         return redirect(url_for("recipes"))
 
-    form_values = {
-        "ingredients_text": request.form.get("ingredients_text", "").strip(),
-        "steps_text": request.form.get("steps_text", "").strip(),
-    }
-
-    try:
-        ingredients = _parse_recipe_ingredients_text(form_values["ingredients_text"])
-        steps = _parse_recipe_steps_text(form_values["steps_text"])
-        title = str(recipe.get("title", "") or "")
-        description = str(recipe.get("description", "") or "")
-        nutrition_json = recipe.get("nutrition_json", "{}")
-        if not isinstance(nutrition_json, str):
-            nutrition_json = json.dumps(nutrition_json, ensure_ascii=False)
-
-        update_recipe(
-            recipe_id,
-            title,
-            description,
-            json.dumps(steps, ensure_ascii=False),
-            json.dumps(ingredients, ensure_ascii=False),
-            nutrition_json,
-        )
-    except ValueError as exc:
+    form_values, error = _save_recipe_edit(recipe)
+    if error:
         context = _build_recipe_detail_context(
             recipe_id,
             edit_mode=True,
-            edit_error=str(exc),
+            edit_error=error,
             edit_form=form_values,
         )
-        if not context:
-            return redirect(url_for("recipes"))
         return render_template("recipe_detail.html", **context)
 
     return redirect(url_for("recipe_detail", recipe_id=recipe_id, saved=1, edit=1))
@@ -1579,27 +1460,21 @@ def _nutrition_score(today_totals: Dict[str, float]) -> Dict[str, str]:
     else:
         grade = "D"
 
-    reasons = []
     if total_kcal == 0:
-        reasons.append("本日の食事記録がありません")
+        kcal_reason = "今日の調理記録がありません"
     elif total_kcal < 1400:
-        reasons.append("カロリーが少なめです")
+        kcal_reason = "カロリーが1,400kcal未満です"
     elif total_kcal > 2600:
-        reasons.append("カロリーが高めです")
+        kcal_reason = "カロリーが2,600kcalを超えています"
     else:
-        reasons.append("カロリーは適正範囲です")
+        kcal_reason = "カロリーは1,400〜2,600kcalの範囲内です"
 
-    if protein < 40:
-        reasons.append("たんぱく質が不足気味です")
-    else:
-        reasons.append("たんぱく質が十分です")
-
-    if veg_score < 2:
-        reasons.append("野菜スコアを上げましょう")
-    else:
-        reasons.append("野菜摂取は良好です")
-
-    return {"score": score, "grade": grade, "reasons": reasons[:3]}
+    reasons = [
+        kcal_reason,
+        "たんぱく質が40g未満です" if protein < 40 else "たんぱく質は40g以上です",
+        "野菜スコアが2未満です" if veg_score < 2 else "野菜スコアは2以上です",
+    ]
+    return {"score": score, "grade": grade, "reasons": reasons}
 
 
 def _nutrition_demo_totals(labels: List[str]) -> Tuple[Dict[str, Dict[str, float]], Dict[str, float]]:
@@ -1630,7 +1505,8 @@ def _build_nutrition_context(user_id: int, use_demo: bool = False) -> Dict[str, 
     today_totals = {"kcal": 0, "protein": 0, "veg_score": 0}
 
     logs = fetch_cooking_logs_range(user_id, labels[0], labels[-1])
-    if use_demo or not logs:
+    is_sample = use_demo or not logs
+    if is_sample:
         daily_totals, today_totals = _nutrition_demo_totals(labels)
     else:
         days_with_logs = set()
@@ -1658,40 +1534,13 @@ def _build_nutrition_context(user_id: int, use_demo: bool = False) -> Dict[str, 
     kcal_series = [daily_totals[label]["kcal"] for label in labels]
     protein_series = [daily_totals[label]["protein"] for label in labels]
 
-    alerts = []
-    if today_totals["protein"] < 40:
-        alerts.append("たんぱく質を強化しましょう")
-    if today_totals["veg_score"] < 2:
-        alerts.append("野菜摂取が不足しています")
-    if not alerts:
-        alerts = [
-            "栄養バランスは良好です",
-            "水分を1.5L以上を目安に維持しましょう",
-            "夕食の野菜量をもう1皿増やすとさらに安定します",
-        ]
-
-    pantry_items = fetch_pantry_items(user_id)
-    pantry_names = {item["name"] for item in pantry_items}
-    shopping_list = []
-    if today_totals["protein"] < 40:
-        for item in ["鶏むね肉", "豆腐", "牛乳"]:
-            if item not in pantry_names:
-                shopping_list.append(item)
-    if today_totals["veg_score"] < 2:
-        for item in ["ブロッコリー", "トマト", "玉ねぎ"]:
-            if item not in pantry_names:
-                shopping_list.append(item)
-    if not shopping_list:
-        shopping_list = ["牛乳", "卵"]
-
     return {
         "score_data": score_data,
         "labels": labels,
         "kcal_series": kcal_series,
         "protein_series": protein_series,
-        "alerts": alerts,
-        "shopping_list": shopping_list,
         "today_totals": today_totals,
+        "is_sample": is_sample,
     }
 
 
@@ -1746,4 +1595,5 @@ def notifications():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    # The Werkzeug debugger lets anyone who reaches it run code, so it is opt-in.
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1")

@@ -2,158 +2,69 @@
 {% set title="ホーム | AI Pantry OS" %}
 {% set active="home" %}
 {% set header_title="ホーム" %}
-{% set header_subtitle="今日の状態を一目で確認" %}
 
 {% block content %}
-  <section class="hero">
-    <div class="row">
-      <div>
-        <h2>冷蔵庫の写真から、食生活を最適化。</h2>
-        <p>
-          写真アップロード → AI 食材認識 → 所持食材リスト化 →
-          作れる料理提案 → 栄養スコア（S–D）と1週間傾向を可視化。
-        </p>
-        <div class="cta">
-          <a class="btn primary" href="{{ url_for('vision') }}?demo=1">体験を開始（30秒）</a>
-          <a class="btn" href="{{ url_for('vision') }}">AI認識を開始</a>
-          <a class="btn" href="{{ url_for('pantry') }}">所持食材を見る</a>
-          <a class="btn" href="{{ url_for('recipes') }}">レシピ提案へ</a>
-        </div>
-      </div>
-      <div style="min-width: 280px; max-width: 360px;">
-        <div class="kpi-card">
-          <div class="row">
-            <div>
-              <div class="tag"><b>栄養</b> 今週スコア</div>
-              <div class="u-mt8"><strong style="font-size:26px;">B</strong> <span class="u-muted">/ 目標 A</span></div>
-            </div>
-            <div class="score B">B</div>
-          </div>
-          <div class="bar"><i style="width:72%"></i></div>
-          <div class="u-mt12 helper">野菜がやや不足。次の買い物で葉物を追加すると改善。</div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <div class="u-mt16 grid cols-4">
-    <div class="kpi-card">
-      <div class="row">
-        <div>
-          <span>所持食材</span>
-          <div class="u-mt8"><strong>{{ pantry_count or 0 }}</strong> <span class="u-muted">件</span></div>
-        </div>
-        <span class="dot green"></span>
-      </div>
-      <div class="bar"><i style="width:{{ (pantry_count | default(0)) * 3 }}%"></i></div>
-    </div>
-
-    <div class="kpi-card">
-      <div class="row">
-        <div>
-          <span>消費期限間近</span>
-          <div class="u-mt8"><strong>{{ expiry_alert_count or 0 }}</strong> <span class="u-muted">件</span></div>
-        </div>
-        <span class="dot red"></span>
-      </div>
-      <div class="bar"><i style="width:{{ (expiry_alert_count | default(0)) * 20 }}%"></i></div>
-    </div>
-
-    <div class="kpi-card">
-      <div class="row">
-        <div>
-          <span>作れる候補</span>
-          <div class="u-mt8"><strong>{{ recipe_count or 0 }}</strong> <span class="u-muted">recipes</span></div>
-        </div>
-        <span class="dot blue"></span>
-      </div>
-      <div class="bar"><i style="width:{{ (recipe_count | default(0)) * 10 }}%"></i></div>
-    </div>
-
-    <div class="kpi-card">
-      <div class="row">
-        <div>
-          <span>今週タンパク質</span>
-          <div class="u-mt8"><strong>{{ avg_protein or 0 }}</strong> <span class="u-muted">g/day</span></div>
-        </div>
-        <span class="dot violet"></span>
-      </div>
-      <div class="bar"><i style="width:{{ (avg_protein | default(0)) / 50 * 100 }}%"></i></div>
+  <div class="pagehead">
+    <h2>冷蔵庫の状況</h2>
+    <div class="smallrow">
+      <a class="btn primary" href="{{ url_for('vision') }}">写真から食材を登録</a>
+      <a class="btn" href="{{ url_for('vision', demo=1) }}">サンプル画像で試す</a>
     </div>
   </div>
 
-  <div class="u-mt16 grid cols-2">
-    <div class="card">
-      <div class="card-h">
-        <h3>次におすすめ（時短）</h3>
-        <small>所持食材から</small>
-      </div>
-      <div class="card-b">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>料理</th>
-              <th>時間</th>
-              <th>難易度</th>
-              <th class="right">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% if home_recommendations %}
-              {% for rec in home_recommendations %}
-                <tr>
-                  <td>{{ rec.title }}</td>
-                  <td class="muted">{{ rec.minutes }}</td>
-                  <td class="muted">{{ rec.difficulty }}</td>
-                  <td class="right"><a class="btn small" href="{{ url_for('recipe_detail', recipe_id=rec.id) }}">詳細</a></td>
-                </tr>
-              {% endfor %}
-            {% else %}
-              <tr>
-                <td colspan="4" class="muted">おすすめレシピがまだありません</td>
-              </tr>
-            {% endif %}
-          </tbody>
-        </table>
-      </div>
-    </div>
+  <dl class="stats">
+    <div><dt>在庫</dt><dd>{{ pantry_count }} <small>件</small></dd></div>
+    <div><dt>期限まで7日以内</dt><dd>{{ expiry_alerts|length }} <small>件</small></dd></div>
+    <div><dt>在庫の食材を使うレシピ</dt><dd>{{ recipe_count }} <small>件</small></dd></div>
+    <div><dt>たんぱく質（今週の1日平均）</dt><dd>{{ avg_protein }} <small>g</small></dd></div>
+  </dl>
 
-    <div class="card">
+  <div class="grid cols-2">
+    <section class="card">
       <div class="card-h">
-        <h3>不足アラート</h3>
-        <small>改善提案</small>
+        <h3>在庫に合うレシピ（上位3件）</h3>
+        <a class="btn small" href="{{ url_for('recipes') }}">すべて見る</a>
       </div>
-      <div class="card-b">
-        <div class="grid" style="gap:10px;">
-          <div class="kpi-card">
-            <div class="row">
-              <div>
-                <div class="tag"><b>不足</b> 野菜</div>
-                <div class="u-mt8 helper">葉物・きのこ・冷凍ブロッコリーを追加すると改善。</div>
-              </div>
-              <span class="dot amber"></span>
-            </div>
-          </div>
-          <div class="kpi-card">
-            <div class="row">
-              <div>
-                <div class="tag"><b>不足</b> 食物繊維</div>
-                <div class="u-mt8 helper">オートミール / 玄米 / さつまいもが候補。</div>
-              </div>
-              <span class="dot violet"></span>
-            </div>
-          </div>
-          <div class="kpi-card">
-            <div class="row">
-              <div>
-                <div class="tag"><b>良好</b> タンパク質</div>
-                <div class="u-mt8 helper">鶏胸肉・卵・豆腐で十分。脂質の管理だけ注意。</div>
-              </div>
-              <span class="dot green"></span>
-            </div>
-          </div>
-        </div>
+      <table class="table">
+        <thead>
+          <tr><th>評価</th><th>料理名</th><th>主材料の在庫</th><th>時間の目安</th></tr>
+        </thead>
+        <tbody>
+          {% for r in home_recommendations %}
+            <tr>
+              <td><span class="score {{ r.grade }}">{{ r.grade }}</span></td>
+              <td><a href="{{ url_for('recipe_detail', recipe_id=r.id) }}">{{ r.title }}</a></td>
+              <td>{{ r.match_count }} / {{ r.match_count + r.missing_required }}</td>
+              <td class="muted">{{ r.time }}</td>
+            </tr>
+          {% else %}
+            <tr><td class="muted" colspan="4">レシピが登録されていません。</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <div class="card-h">
+        <h3>期限が近い食材</h3>
+        <a class="btn small" href="{{ url_for('notifications') }}">すべて見る</a>
       </div>
-    </div>
+      <table class="table">
+        <thead>
+          <tr><th>食材</th><th>数量</th><th>期限</th></tr>
+        </thead>
+        <tbody>
+          {% for item in expiry_alerts[:5] %}
+            <tr>
+              <td>{{ item.name }}</td>
+              <td class="muted">{{ item.quantity }} {{ item.unit }}</td>
+              <td>{{ item.expiry_date }}</td>
+            </tr>
+          {% else %}
+            <tr><td class="muted" colspan="3">期限まで7日以内の食材はありません。</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
   </div>
 {% endblock %}

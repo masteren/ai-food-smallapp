@@ -212,3 +212,13 @@ def test_specific_meat_covers_generic_meat_but_not_the_other_way():
     assert {"鶏肉", "肉"} <= available(["鶏もも肉"])
     assert "鶏もも肉" not in available(["鶏肉"])
     assert canonical("牛乳") == "牛乳"
+
+
+def test_raw_rice_covers_cooked_rice_but_not_the_other_way(seeded, new_user):
+    """最初から入っている在庫は「米」、チャーハンなどのレシピは「米飯」と書く。"""
+    from services.ingredient_names import available
+    assert "米飯" in available(["米"])
+    assert "米" not in available(["ご飯"])
+    alice = new_user("alice")
+    stock(alice.user_id, "米", "鶏卵", "鶏肉")
+    assert ranked_by_title(alice.user_id, selected_view="all")["親子丼"]["match_rate"] == 100
